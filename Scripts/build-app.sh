@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build --product CoveDock
+bin=$(swift build --show-bin-path)
+app=.build/CoveDock.app
+mkdir -p "$app/Contents/MacOS"
+cp "$bin/CoveDock" "$app/Contents/MacOS/CoveDock"
+cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>CoveDock</string>
+    <key>CFBundleIdentifier</key><string>dev.covedock.host</string>
+    <key>CFBundleName</key><string>CoveDock</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>26.0</string>
+</dict></plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+if [[ ${1:-} == --smoke-test ]]; then
+    "$app/Contents/MacOS/CoveDock" --smoke-test
+fi

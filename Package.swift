@@ -1,0 +1,17 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "CoveDock",
+    platforms: [.macOS(.v26)],
+    products: [.executable(name: "CoveDock", targets: ["CoveDock"])],
+    targets: [
+        .executableTarget(name: "CoveDock", dependencies: ["CoveCore", "CoveDesign", "CoveRuntime"]),
+        .target(name: "CoveCore"),
+        .target(name: "CoveDesign", dependencies: ["CoveCore"]),
+        .target(name: "CoveRuntime", dependencies: ["CoveCore", "CoveDockKit"]),
+        .target(name: "CoveDockKit"),
+        .testTarget(name: "CoveDockTests", dependencies: ["CoveCore", "CoveRuntime", "CoveDockKit"])
+    ],
+    swiftLanguageModes: [.v6]
+)
