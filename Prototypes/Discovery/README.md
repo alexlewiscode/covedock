@@ -75,6 +75,7 @@ Use a disposable build. Quit other copies. Enable Clock under **Manage extension
 1. Run `"$apps/Host.app/Contents/MacOS/Host" --removal-check`. After the first snapshot the host sends a request with an eight-second delayed reply.
 2. At `REFRESH_PENDING`, remove the test containing app. For the recorded test we unregistered only its Clock.appex and Provider.app, then moved the bundle aside. Confirm removal independently with PlugInKit and a new host using `--probe`.
 3. Wait for `REINSTALL_READY`. The three-second deadline must release the transport. At ten seconds the accepted reply count must still be one. Record cached identities separately.
-4. Restore the same bundle, open Provider.app and check the system switch. Run `"$apps/Host.app/Contents/MacOS/Host" --reinstall-check` in a fresh process. Success requires one identity and a visible live reply. Return the switch to its original state.
+4. Restore and open Provider.app within 15 seconds of REINSTALL_READY. Leave the host running. The check requires a single matching registration with a different UUID and a second visible live reply in the original host. A fresh host with `--reinstall-check` is an optional control.
+5. In interactive use, select **Show clock** after removal clears the preference. If the switch stayed on and the clock is unavailable, choose **Reconnect clock**. Return both switches to their original states after testing.
 
-The [lifecycle decision](../../Documentation/Decisions/001-extension-lifecycle.md) explains why passing the fresh-host test leaves same-process reinstall open.
+The monitor still drives ongoing discovery. Each activation takes one independent snapshot via `AppExtensionIdentity.matching` because even a new monitor returned the previous registration in testing. This call produces a macOS 26 deprecation warning. The [lifecycle decision](../../Documentation/Decisions/001-extension-lifecycle.md) tracks the release risk.
