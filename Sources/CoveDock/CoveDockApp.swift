@@ -32,7 +32,12 @@ private final class DockPanel: NSPanel {
 
 @MainActor
 private final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let state = ProviderCatalog(installed: []).state(enabled: [])
+    private let testing = CommandLine.arguments.contains("--smoke-test")
+    private var layout = Layout()
+    private var settingsWindow: NSWindow?
+    private var state: DockState {
+        ProviderCatalog(installed: []).state(enabled: layout.widgetIDs.map { .init($0) })
+    }
     private let panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
     private var item: NSStatusItem?
@@ -42,6 +47,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var displayID: UInt32?
     private var monitors: [Any] = []
     private var autoHide = false
+    private var waitingForEntry = false
     private var detailsOpen = false
     private var pending: PanelPolicy.Transition?
     private var delay: Task<Void, Never>?
@@ -61,8 +67,9 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         panel.title = "CoveDock"
         panel.selectEdge = { [weak self] in self?.place($0) }
-        place(edge)
-        if CommandLine.arguments.contains("--smoke-test") {
+        if !testing { layout = Layout.load() }
+        place(layout.edge)
+        if testing {
             Task { await smokeTest() }
             return
         }
@@ -73,7 +80,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         menu.delegate = self
         status.menu = menu
         item = status
-        if CommandLine.arguments.contains("--auto-hide") { toggleAutoHide() }
+        if layout.autoHide || CommandLine.arguments.contains("--auto-hide") { switchAutoHide() }
         show()
     }
 
@@ -94,10 +101,15 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             entry.state = option == edge ? .on : .off
         }
         menu.addItem(.separator())
+        _ = add("Settings…", #selector(openSettings))
         menu.addItem(withTitle: "Quit CoveDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func place(_ selection: DockEdge) {
+        if !testing && selection != layout.edge {
+            layout.edge = selection
+            layout.save()
+        }
         edge = selection
         let view = NSHostingView(rootView: DockSurface(state: state, vertical: edge.vertical) { [weak self] open in
             self?.detailsOpen = open
@@ -136,6 +148,25 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     @objc private func toggleAutoHide() {
+        switchAutoHide()
+        layout.autoHide = autoHide
+        layout.save()
+    }
+
+    @objc private func openSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: LoginSettings()))
+            window.title = "CoveDock Settings"
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func switchAutoHide() {
+        waitingForEntry = false
         autoHide.toggle()
         if autoHide {
             if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
@@ -156,6 +187,10 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     private func evaluate() {
         guard autoHide, let displayFrame else { schedule(nil); return }
+        if waitingForEntry {
+            if !panel.isVisible || panel.frame.contains(NSEvent.mouseLocation) { waitingForEntry = false }
+            else { schedule(nil); return }
+        }
         schedule(PanelPolicy.transition(visible: panel.isVisible, held: detailsOpen || panel.isKeyWindow,
             pointer: NSEvent.mouseLocation, panel: panel.frame, area: displayFrame, edge: edge))
     }
@@ -182,6 +217,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     @objc private func toggle() {
         schedule(nil)
+        waitingForEntry = autoHide && !panel.isVisible
         if panel.isVisible { panel.orderOut(nil) } else { show() }
     }
 
@@ -252,7 +288,15 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         schedule(.dismiss)
         try? await Task.sleep(for: .milliseconds(600))
         precondition(!panel.isVisible)
+        let menu = NSMenu()
+        menuNeedsUpdate(menu)
+        precondition(menu.items.first?.title == "Show CoveDock")
+        menu.performActionForItem(at: 0)
+        try? await Task.sleep(for: .milliseconds(650))
+        precondition(panel.isVisible)
+        toggle()
         autoHide = false
+        print("PASS: hidden panel recovered through menu")
         print("PASS: cancelled dwell, reveal, held dismissal and delayed hide")
         NSApp.terminate(nil)
     }

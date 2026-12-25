@@ -9,9 +9,10 @@ package struct ProviderCatalog {
         self.installed = installed
     }
 
-    package func state(enabled: Set<ProviderID>) -> DockState {
+    package func state(enabled: [ProviderID]) -> DockState {
         let counts = Dictionary(grouping: installed, by: { $0 })
-        let ids = installed.filter { enabled.contains($0) && counts[$0]?.count == 1 }
+        var seen = Set<ProviderID>()
+        let ids = enabled.filter { counts[$0]?.count == 1 && seen.insert($0).inserted }
         return DockState(enabledIDs: ids.map(\.bundleIdentifier))
     }
 }

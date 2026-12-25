@@ -15,3 +15,9 @@ private let clock = ProviderID("example.clock")
     #expect(catalog.state(enabled: [clock]).enabledIDs.isEmpty)
     #expect(catalog.state(enabled: [clock, other]).enabledIDs == ["example.other"])
 }
+
+@Test func restoredOrderWinsOverDiscoveryOrder() {
+    let second = ProviderID("example.second")
+    let catalog = ProviderCatalog(installed: [second, clock])
+    #expect(catalog.state(enabled: [clock, second]).enabledIDs == ["example.clock", "example.second"])
+}
