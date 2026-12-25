@@ -1,6 +1,6 @@
 # External clock discovery · [#6](https://github.com/alexlewiscode/covedock/issues/6)
 
-Can a standalone macOS app supply a clock extension to a separate host? This experiment enumerates enabled providers without creating an AppExtensionProcess. The clock rejects incoming XPC connections until [#8](https://github.com/alexlewiscode/covedock/issues/8).
+Can a standalone macOS app supply a clock extension to a separate host? The host observes enabled providers. Turning on **Show clock** starts the external provider and displays its XPC replies in a nonactivating glass panel.
 
 ## Build on macOS 26
 
@@ -27,9 +27,9 @@ All three Debug products use the app sandbox and allow debugger attachment. No a
 ## Repeat on a clean test account
 
 1. Open `"$apps/Host.app"` with Finder. Confirm the list shows no enabled providers.
-2. Open `"$apps/Provider.app"`. Check registration with `pluginkit -m -A -D -i dev.covedock.prototype.clock.extension`. Refresh the host. Record the enabled list separately from the browser's list of available providers.
-3. In the host's system browser, enable Clock and choose **Refresh discovery**. Expect exactly one entry for dev.covedock.prototype.clock.extension.
-4. Disable Clock and refresh. Expect **No enabled providers**. Quit both apps. Keep only one copy of each build during testing to avoid duplicate registrations.
+2. Open `"$apps/Provider.app"`. Check registration with `pluginkit -m -A -D -i dev.covedock.prototype.clock.extension`. Wait for the monitor to update. Record the enabled list separately from the browser's list of available providers.
+3. In the host's system browser, enable Clock. Expect exactly one entry for dev.covedock.prototype.clock.extension.
+4. Disable Clock and wait for the monitor to update. Expect **No enabled providers**. Quit both apps. Keep only one copy of each build during testing to avoid duplicate registrations.
 
 For a one-shot check with both apps quit, run the following. Neither command changes the user's enablement choice.
 
@@ -39,6 +39,31 @@ open -g -W --stdout "$out/result" "$apps/Host.app" --args --probe
 cat "$out/result"
 ```
 
-## Evidence
+## Live experiment · #8, #9 and #10
 
-On macOS 26.5 (25F71), Apple silicon, Xcode 26.6 (17F113), the three development signatures and generated metadata passed verification. The host reported **No enabled providers** before and after the provider's first launch. PlugInKit listed the clock after launch. This confirms registration on the development account. The clean-account enable and disable round trip remains unverified.
+Enable Clock in the system browser, then turn on **Show clock**. The host requests one timestamp every 60 seconds. **Test +1 hour** changes one reply. **Invalid sample** sends a negative timestamp. **Interrupt** invalidates the process handle. The host retains the last valid time with a stale indicator and reports unavailable. Turn Show clock off and on to reconnect.
+
+The wire format consists of a Double Unix timestamp and an Int32 provider PID. The host rejects non-finite times, dates outside 1970–2099 and replies claiming the host PID. The PID is diagnostic data, not proof of identity. This prototype has no production trust policy. It accepts no commands beyond the three clock samples.
+
+### Reproduce the lifecycle check
+
+Quit the host first and keep the system provider enabled. The exercise changes **Show clock** and leaves it off. Run these commands in the same shell as the build.
+
+```sh
+open -n -g -W --stdout "$out/run" "$apps/Host.app" --args --exercise
+cat "$out/run"
+open -n -g -W --stdout "$out/restart" "$apps/Host.app" --args --restart-check
+cat "$out/restart"
+xcrun xctrace record --template 'Time Profiler' --time-limit 18s \
+  --output "$out/Clock.trace" --target-stdout "$out/counts.txt" \
+  --launch -- "$apps/Host.app/Contents/MacOS/Host" --exercise
+```
+
+Compare the two arrays of launch attempts, requests and reply callbacks. The exercise uses a two-second interval, then observes five seconds after disabling. Restart must print `enabled=false launches=0`. Restore the system switch to its previous value after testing. Keep raw profiles local.
+
+### Evidence on macOS 26.5, Xcode 26.6
+
+- The development account showed zero, one and zero identities as Clock went from off to on to off. A clean user account remains to be tested.
+- In the 8.75-second Time Profiler run, host PID 33023 received 22:35 then 23:35 from PID 33026, rejected the invalid timestamp and reached unavailable after interruption. The process exited successfully.
+- Counters stayed at [2, 5, 5] throughout the disabled window. A separate restart reported zero launches. These counters measure host work. They do not measure residual provider memory or guarantee immediate process exit.
+- Xcode 26.6 emitted an empty binding when ClockWire.swift preceded Clock.swift in the extension source phase. Keep Clock.swift first and run verify.sh after changes.
