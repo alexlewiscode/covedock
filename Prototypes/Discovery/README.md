@@ -28,7 +28,7 @@ All three Debug products use the app sandbox and allow debugger attachment. No a
 
 1. Open `"$apps/Host.app"` with Finder. Confirm the list shows no enabled providers.
 2. Open `"$apps/Provider.app"`. Check registration with `pluginkit -m -A -D -i dev.covedock.prototype.clock.extension`. Wait for the monitor to update. Record the enabled list separately from the browser's list of available providers.
-3. In the host's system browser, enable Clock. Expect exactly one entry for dev.covedock.prototype.clock.extension.
+3. In **Manage extensions…**, enable Clock. Expect exactly one entry for dev.covedock.prototype.clock.extension.
 4. Disable Clock and wait for the monitor to update. Expect **No enabled providers**. Quit both apps. Keep only one copy of each build during testing to avoid duplicate registrations.
 
 For a one-shot check with both apps quit, run the following. Neither command changes the user's enablement choice.
@@ -41,7 +41,7 @@ cat "$out/result"
 
 ## Live experiment · #8, #9 and #10
 
-Enable Clock in the system browser, then turn on **Show clock**. The host requests one timestamp every 60 seconds. **Test +1 hour** changes one reply. **Invalid sample** sends a negative timestamp. **Interrupt** invalidates the process handle. The host retains the last valid time with a stale indicator and reports unavailable. Turn Show clock off and on to reconnect.
+Enable Clock in **Manage extensions…** and choose **Done**, then turn on **Show clock**. The host requests one timestamp every 60 seconds. **Test +1 hour** changes one reply. **Invalid sample** sends a negative timestamp. **Interrupt** invalidates the process handle. The host retains the last valid time with a stale indicator and reports unavailable. Turn Show clock off and on to reconnect.
 
 The wire format consists of a Double Unix timestamp and an Int32 provider PID. The host rejects non-finite times, dates outside 1970–2099 and replies claiming the host PID. The PID is diagnostic data, not proof of identity. This prototype has no production trust policy. It accepts no commands beyond the three clock samples.
 
@@ -67,3 +67,14 @@ Compare the two arrays of launch attempts, requests and reply callbacks. The exe
 - In the 8.75-second Time Profiler run, host PID 33023 received 22:35 then 23:35 from PID 33026, rejected the invalid timestamp and reached unavailable after interruption. The process exited successfully.
 - Counters stayed at [2, 5, 5] throughout the disabled window. A separate restart reported zero launches. These counters measure host work. They do not measure residual provider memory or guarantee immediate process exit.
 - Xcode 26.6 emitted an empty binding when ClockWire.swift preceded Clock.swift in the extension source phase. Keep Clock.swift first and run verify.sh after changes.
+
+## Provider removal
+
+Use a disposable build. Quit other copies. Enable Clock under **Manage extensions…**, choose **Done** and leave **Show clock** off.
+
+1. Run `"$apps/Host.app/Contents/MacOS/Host" --removal-check`. After the first snapshot the host sends a request with an eight-second delayed reply.
+2. At `REFRESH_PENDING`, remove the test containing app. For the recorded test we unregistered only its Clock.appex and Provider.app, then moved the bundle aside. Confirm removal independently with PlugInKit and a new host using `--probe`.
+3. Wait for `REINSTALL_READY`. The three-second deadline must release the transport. At ten seconds the accepted reply count must still be one. Record cached identities separately.
+4. Restore the same bundle, open Provider.app and check the system switch. Run `"$apps/Host.app/Contents/MacOS/Host" --reinstall-check` in a fresh process. Success requires one identity and a visible live reply. Return the switch to its original state.
+
+The [lifecycle decision](../../Documentation/Decisions/001-extension-lifecycle.md) explains why passing the fresh-host test leaves same-process reinstall open.

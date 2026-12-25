@@ -8,6 +8,7 @@ final class ClockSession {
     private var process: AppExtensionProcess?
     private var connection: NSXPCConnection?
     private var timer: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
     private var generation = 0
     private var pending = false
     private var last: Date?
@@ -60,17 +61,24 @@ final class ClockSession {
     func request(_ sample: Int32 = 0) {
         guard let connection, !pending else { return }
         let token = generation
-        let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] _ in
+        let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] _ in
             Task { @MainActor in self?.lost(token) }
         }
         guard let clock = proxy as? ClockWire else { lost(token); return }
         pending = true
         requests += 1
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard let self, self.pending, token == self.generation else { return }
+            self.lost(token)
+        }
         clock.snapshot(sample) { [weak self] seconds, pid in
             Task { @MainActor in
                 guard let self else { return }
                 self.callbacks += 1
                 guard self.generation == token else { return }
+                self.deadline?.cancel()
+                self.deadline = nil
                 self.pending = false
                 guard let date = ClockStamp.decode(seconds), pid != getpid() else {
                     self.rejected += 1
@@ -99,6 +107,8 @@ final class ClockSession {
 
     func stop() {
         generation += 1
+        deadline?.cancel()
+        deadline = nil
         timer?.cancel()
         timer = nil
         connection?.interruptionHandler = nil
