@@ -25,3 +25,12 @@ import Testing
         #expect(action(outside, visible: true, held: true) == nil)
     }
 }
+
+@Test func revealAcrossReservedDockAndGap() {
+    let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let panel = CGRect(x: 590, y: 66, width: 331, height: 69)
+    for y in [0, 53, 54, 63, 66, 72] {
+        #expect(PanelPolicy.transition(visible: false, held: false,
+            pointer: CGPoint(x: 756, y: y), panel: panel, area: display, edge: .bottom) == .reveal)
+    }
+}

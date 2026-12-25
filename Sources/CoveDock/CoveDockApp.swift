@@ -38,7 +38,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var item: NSStatusItem?
     private var edge = DockEdge.bottom
     private var contentSize = CGSize.zero
-    private var visibleArea: CGRect?
+    private var displayFrame: CGRect?
     private var displayID: UInt32?
     private var monitors: [Any] = []
     private var autoHide = false
@@ -49,6 +49,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         panel.isReleasedWhenClosed = false
+        panel.acceptsMouseMovedEvents = true
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
@@ -72,6 +73,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         menu.delegate = self
         status.menu = menu
         item = status
+        if CommandLine.arguments.contains("--auto-hide") { toggleAutoHide() }
         show()
     }
 
@@ -119,8 +121,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         guard let id = PanelPolicy.display(current: displayID ?? NSScreen.main.flatMap(number),
                                            connected: screens.compactMap(number)),
               let screen = screens.first(where: { number($0) == id }),
-              panel.contentView != nil else { visibleArea = nil; schedule(nil); return }
-        visibleArea = screen.visibleFrame
+              panel.contentView != nil else { displayFrame = nil; schedule(nil); return }
+        displayFrame = screen.frame
         displayID = id
         panel.setFrame(edge.frame(in: screen.visibleFrame, size: contentSize), display: true)
     }
@@ -153,9 +155,9 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     private func evaluate() {
-        guard autoHide, let visibleArea else { schedule(nil); return }
+        guard autoHide, let displayFrame else { schedule(nil); return }
         schedule(PanelPolicy.transition(visible: panel.isVisible, held: detailsOpen || panel.isKeyWindow,
-            pointer: NSEvent.mouseLocation, panel: panel.frame, area: visibleArea, edge: edge))
+            pointer: NSEvent.mouseLocation, panel: panel.frame, area: displayFrame, edge: edge))
     }
 
     private func schedule(_ action: PanelPolicy.Transition?) {
