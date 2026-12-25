@@ -1,6 +1,6 @@
 import CoreGraphics
 
-package enum DockEdge: String, CaseIterable {
+package enum DockEdge: String, CaseIterable, Codable, Sendable {
     case bottom, left, top, right
 
     package var vertical: Bool { self == .left || self == .right }

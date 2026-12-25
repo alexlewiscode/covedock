@@ -19,7 +19,7 @@ open .build/CoveDock.app
 
 The smoke test cycles the floating panel through all four edges in a graphical login session, checks keyboard entry and dismissal, then exits. Run it with the macOS Dock visible and again with automatic hiding enabled and the Dock tucked away. The panel should stay 12 points inside the visible frame on each edge.
 
-Opening the app shows a floating panel at the bottom. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Edge selection lasts for the current session.
+Opening the app shows a floating panel at the bottom. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Edge selection and auto-hide are saved across launches. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
 
 This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
 
@@ -46,4 +46,10 @@ Licensed under the [Apache License 2.0](LICENSE).
 
 CoveDock keeps one panel across Spaces, including full-screen Spaces where macOS allows auxiliary windows. It stays on its launch display until that display disconnects, then falls back to the primary display. To check this, launch on a secondary display, switch Spaces, unplug it and confirm the same panel remains reachable on the primary display.
 
-**Auto-hide CoveDock** is off by default and lasts for the session. When enabled, pause for 220 ms in the central six-point strip along the selected edge of the usable desktop. The strip spans the panel’s width or height. Moving away starts a 500 ms dismissal delay. Try a quick crossing, then a deliberate pause. Open the information popover and move away to confirm it stays visible. Close the popover and move away to hide the panel. Disabling auto-hide removes both mouse movement monitors.
+**Auto-hide CoveDock** is off by default. When enabled, pause for 220 ms near the centre of the selected physical edge. The trigger extends across the gap to the panel, including any space reserved by the macOS Dock. The strip spans the panel’s width or height. Moving away starts a 500 ms dismissal delay. Try a quick crossing, then a deliberate pause. Open the information popover and move away to confirm it stays visible. Close the popover and move away to hide the panel. Disabling auto-hide removes both mouse movement monitors.
+
+## Preferences and login
+
+Choose **Settings…** in the CoveDock menu to manage **Open CoveDock at login**. Registration is opt-in. The toggle reads the system registration status. Use **Open Login Items…** to review approval in System Settings. Test registration with a stable installed build before relying on it. Development bundles can move when rebuilt.
+
+The host stores a versioned layout in user defaults, including ordered provider identifiers. Invalid, duplicate or unsupported data falls back to the bottom edge with auto-hide off and no widgets. The smoke test ignores saved layouts.
