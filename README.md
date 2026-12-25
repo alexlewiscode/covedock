@@ -17,7 +17,11 @@ swift test
 open .build/CoveDock.app
 ```
 
-The smoke test mounts the SwiftUI surface in a graphical login session and exits. Opening the app keeps the window visible. This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
+The smoke test cycles the floating panel through all four edges in a graphical login session, checks keyboard entry and dismissal, then exits. Run it with the macOS Dock visible and again with automatic hiding enabled and the Dock tucked away. The panel should stay 12 points inside the visible frame on each edge.
+
+Opening the app shows a floating panel at the bottom. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Edge selection lasts for the current session.
+
+This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
 
 Pull requests and pushes to main run the development build and unit tests on macOS 26. The **Report toolchain** step prints macOS, Xcode, SDK and Swift versions. Run the graphical smoke check locally.
 

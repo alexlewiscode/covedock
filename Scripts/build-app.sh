@@ -11,6 +11,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
     <key>CFBundleExecutable</key><string>CoveDock</string>
     <key>CFBundleIdentifier</key><string>dev.covedock.host</string>
+    <key>LSUIElement</key><true/>
     <key>CFBundleName</key><string>CoveDock</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
