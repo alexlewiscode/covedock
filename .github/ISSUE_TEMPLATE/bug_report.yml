@@ -1,0 +1,29 @@
+name: Bug report
+description: Report an issue with CoveDock
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please check existing issues first and avoid sharing personal or sensitive data.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the behavior and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: e.g. macOS 26.x
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: 1. ...
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add relevant screenshots, logs, or details. Remove secrets and personal data.
