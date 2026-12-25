@@ -1,4 +1,13 @@
 import ExtensionFoundation
+import Foundation
+
+private final class ClockService: NSObject, ClockWire {
+    func snapshot(_ sample: Int32, reply: @escaping (Double, Int32) -> Void) {
+        let now = Date().timeIntervalSince1970
+        let stamp = sample == 1 ? now + 3600 : sample == 2 ? -1 : now
+        reply(stamp, ProcessInfo.processInfo.processIdentifier)
+    }
+}
 
 @main
 struct Clock: AppExtension {
@@ -8,7 +17,11 @@ struct Clock: AppExtension {
     }
 
     var configuration: some AppExtensionConfiguration {
-        // Discovery only. Do not accept clients until the XPC experiment.
-        ConnectionHandler(onConnection: { _ in false })
+        ConnectionHandler(onConnection: { connection in
+            connection.exportedInterface = NSXPCInterface(with: ClockWire.self)
+            connection.exportedObject = ClockService()
+            connection.resume()
+            return true
+        })
     }
 }
