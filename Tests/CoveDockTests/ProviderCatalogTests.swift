@@ -15,5 +15,3 @@ private let clock = ProviderID("example.clock")
     #expect(catalog.state(enabled: [clock]).enabledIDs.isEmpty)
     #expect(catalog.state(enabled: [clock, other]).enabledIDs == ["example.other"])
 }
-
-@Test func ciFailureProbe() { Issue.record("Intentional failure for #14") }
