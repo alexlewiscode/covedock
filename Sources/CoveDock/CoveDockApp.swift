@@ -37,6 +37,14 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                                   backing: .buffered, defer: false)
     private var item: NSStatusItem?
     private var edge = DockEdge.bottom
+    private var contentSize = CGSize.zero
+    private var visibleArea: CGRect?
+    private var displayID: UInt32?
+    private var monitors: [Any] = []
+    private var autoHide = false
+    private var detailsOpen = false
+    private var pending: PanelPolicy.Transition?
+    private var delay: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -47,11 +55,14 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         panel.becomesKeyOnlyIfNeeded = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         panel.title = "CoveDock"
         panel.selectEdge = { [weak self] in self?.place($0) }
         place(edge)
         if CommandLine.arguments.contains("--smoke-test") {
-            smokeTest()
+            Task { await smokeTest() }
             return
         }
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -73,6 +84,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         }
         _ = add(panel.isVisible ? "Hide CoveDock" : "Show CoveDock", #selector(toggle))
         _ = add("Focus CoveDock (arrow keys)", #selector(focus))
+        add("Auto-hide CoveDock", #selector(toggleAutoHide)).state = autoHide ? .on : .off
         menu.addItem(.separator())
         for option in DockEdge.allCases {
             let entry = add(option.rawValue.capitalized, #selector(move(_:)))
@@ -85,30 +97,96 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     private func place(_ selection: DockEdge) {
         edge = selection
-        let view = NSHostingView(rootView: DockSurface(state: state, vertical: edge.vertical))
-        panel.contentView = view
+        let view = NSHostingView(rootView: DockSurface(state: state, vertical: edge.vertical) { [weak self] open in
+            self?.detailsOpen = open
+            self?.evaluate()
+        })
+        contentSize = view.fittingSize
+        view.sizingOptions = []
+        let container = NSView(frame: CGRect(origin: .zero, size: contentSize))
+        view.frame = container.bounds
+        view.autoresizingMask = [.width, .height]
+        container.addSubview(view)
+        panel.contentView = container
         reposition()
     }
 
     private func reposition() {
-        guard let screen = panel.screen ?? NSScreen.main, let view = panel.contentView else { return }
-        panel.setFrame(edge.frame(in: screen.visibleFrame, size: view.fittingSize), display: true)
+        let screens = NSScreen.screens
+        func number(_ screen: NSScreen) -> UInt32? {
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+        }
+        guard let id = PanelPolicy.display(current: displayID ?? NSScreen.main.flatMap(number),
+                                           connected: screens.compactMap(number)),
+              let screen = screens.first(where: { number($0) == id }),
+              panel.contentView != nil else { visibleArea = nil; schedule(nil); return }
+        visibleArea = screen.visibleFrame
+        displayID = id
+        panel.setFrame(edge.frame(in: screen.visibleFrame, size: contentSize), display: true)
     }
 
-    func applicationDidChangeScreenParameters(_ notification: Notification) { reposition() }
+    func applicationDidChangeScreenParameters(_ notification: Notification) { spaceChanged() }
+
+    @objc private func spaceChanged() {
+        schedule(nil)
+        reposition()
+        evaluate()
+    }
+
+    @objc private func toggleAutoHide() {
+        autoHide.toggle()
+        if autoHide {
+            if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
+                self?.evaluate()
+                return event
+            }) { monitors.append(local) }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
+                self?.evaluate()
+            }) { monitors.append(global) }
+            evaluate()
+        } else {
+            monitors.forEach { NSEvent.removeMonitor($0) }
+            monitors.removeAll()
+            schedule(nil)
+            show()
+        }
+    }
+
+    private func evaluate() {
+        guard autoHide, let visibleArea else { schedule(nil); return }
+        schedule(PanelPolicy.transition(visible: panel.isVisible, held: detailsOpen || panel.isKeyWindow,
+            pointer: NSEvent.mouseLocation, panel: panel.frame, area: visibleArea, edge: edge))
+    }
+
+    private func schedule(_ action: PanelPolicy.Transition?) {
+        guard action != pending else { return }
+        delay?.cancel()
+        delay = nil
+        pending = action
+        guard let action else { return }
+        delay = Task { [weak self] in
+            do { try await Task.sleep(for: action.delay) } catch { return }
+            guard let self, self.pending == action else { return }
+            self.pending = nil
+            if action == .reveal { self.show() } else { self.panel.orderOut(nil) }
+        }
+    }
 
     private func show() {
         reposition()
         panel.orderFrontRegardless()
+        evaluate()
     }
 
     @objc private func toggle() {
+        schedule(nil)
         if panel.isVisible { panel.orderOut(nil) } else { show() }
     }
 
     @objc private func focus() {
         show()
         panel.makeKey()
+        evaluate()
     }
 
     @objc private func move(_ sender: NSMenuItem) {
@@ -117,7 +195,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         show()
     }
 
-    private func smokeTest() {
+    private func smokeTest() async {
         let workspace = NSWorkspace.shared
         let before = workspace.frontmostApplication?.processIdentifier
         precondition(before != nil && state.enabledIDs.isEmpty)
@@ -125,6 +203,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             for option in DockEdge.allCases {
                 place(option)
                 show()
+                try? await Task.sleep(for: .milliseconds(50))
                 precondition(panel.isVisible && !panel.isKeyWindow)
                 precondition(NSApp.windows.filter { $0 is DockPanel }.count == 1)
                 precondition(panel.screen?.visibleFrame.contains(panel.frame) == true && !panel.frame.isEmpty)
@@ -152,6 +231,27 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         precondition(!panel.isVisible && !panel.isKeyWindow)
         precondition(before == workspace.frontmostApplication?.processIdentifier)
         print("PASS: empty host, 12 show/hide cycles, four edges, keyboard focus and dismissal")
+        // Exercise the real delays without moving the user’s pointer.
+        autoHide = true
+        schedule(.reveal)
+        try? await Task.sleep(for: .milliseconds(40))
+        schedule(nil)
+        try? await Task.sleep(for: .milliseconds(250))
+        precondition(!panel.isVisible)
+        schedule(.reveal)
+        try? await Task.sleep(for: .milliseconds(320))
+        precondition(panel.isVisible)
+        schedule(.dismiss)
+        detailsOpen = true
+        evaluate()
+        try? await Task.sleep(for: .milliseconds(600))
+        precondition(panel.isVisible)
+        detailsOpen = false
+        schedule(.dismiss)
+        try? await Task.sleep(for: .milliseconds(600))
+        precondition(!panel.isVisible)
+        autoHide = false
+        print("PASS: cancelled dwell, reveal, held dismissal and delayed hide")
         NSApp.terminate(nil)
     }
 }
