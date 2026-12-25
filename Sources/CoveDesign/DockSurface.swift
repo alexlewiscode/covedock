@@ -6,7 +6,11 @@ package struct DockSurface: View {
 
     private let vertical: Bool
 
-    package init(state: DockState, vertical: Bool) {
+    @State private var details = false
+    private let onDetails: (Bool) -> Void
+
+    package init(state: DockState, vertical: Bool, onDetails: @escaping (Bool) -> Void) {
+        self.onDetails = onDetails
         self.vertical = vertical
         self.state = state
     }
@@ -20,6 +24,15 @@ package struct DockSurface: View {
             } else {
                 ForEach(state.enabledIDs, id: \.self) { Text($0) }
             }
+            Button("Panel information", systemImage: "info.circle") { details.toggle() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .popover(isPresented: $details) {
+                    Text("Use the CoveDock menu bar icon to position the panel or change auto-hide.")
+                        .frame(width: 220).padding()
+                }
+                .onChange(of: details) { _, open in onDetails(open) }
+                .onDisappear { onDetails(false) }
         }
         .padding(20)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))

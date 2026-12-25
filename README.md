@@ -41,3 +41,9 @@ Pull requests and pushes to main run the development build and unit tests on mac
 Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Use the [issue tracker](https://github.com/alexlewiscode/covedock/issues) for proposals and the [security policy](SECURITY.md) for private reports. Coding assistants should follow [AGENTS.md](AGENTS.md).
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+## Display changes and auto-hide
+
+CoveDock keeps one panel across Spaces, including full-screen Spaces where macOS allows auxiliary windows. It stays on its launch display until that display disconnects, then falls back to the primary display. To check this, launch on a secondary display, switch Spaces, unplug it and confirm the same panel remains reachable on the primary display.
+
+**Auto-hide CoveDock** is off by default and lasts for the session. When enabled, pause for 220 ms in the central six-point strip along the selected edge of the usable desktop. The strip spans the panel’s width or height. Moving away starts a 500 ms dismissal delay. Try a quick crossing, then a deliberate pause. Open the information popover and move away to confirm it stays visible. Close the popover and move away to hide the panel. Disabling auto-hide removes both mouse movement monitors.
