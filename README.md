@@ -2,15 +2,24 @@
 
 An open-source, modular dock for macOS. Built with Swift and SwiftUI, featuring native Liquid Glass, live widgets, independent extensions and privacy-first design.
 
-**Project status** — Planning and technical validation. There is no downloadable build yet.
+**Project status** — Early development. The native shell runs locally. There is no downloadable build yet.
 
 CoveDock will sit alongside the macOS Dock. Choose the widgets you need, arrange them on a glass surface and turn them off when you’re done. Disabled providers should stop scheduled work, monitoring and network activity.
 
-## First milestone for developers
+## Build from source
 
-The [clock experiment](https://github.com/alexlewiscode/covedock/issues/6) will test whether a separate containing app can supply a widget through a custom Apple extension point. The host will render its timestamp. The [disable test](https://github.com/alexlewiscode/covedock/issues/10) will measure what happens when the user turns it off.
+Use macOS 26 or later with Xcode 26 and Swift 6.2 or newer. From the repository root, run
 
-The proposed baseline is macOS 26+, Swift 6, SwiftUI and AppKit. The first public release aims to include a clock, app launcher, folder shortcuts, battery indicator and spacers.
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+./Scripts/build-app.sh --smoke-test
+swift test
+open .build/CoveDock.app
+```
+
+The smoke test mounts the SwiftUI surface in a graphical login session and exits. Opening the app keeps the window visible. This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
+
+Pull requests and pushes to main run the development build and unit tests on macOS 26. The **Report toolchain** step prints macOS, Xcode, SDK and Swift versions. Run the graphical smoke check locally.
 
 ## Explore the project
 

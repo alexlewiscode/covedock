@@ -1,6 +1,6 @@
 # Contributing to CoveDock
 
-Thanks for your interest. CoveDock is planned as a native Swift 6 companion dock for macOS 26 and later, using SwiftUI and AppKit. It is not implemented yet, so proposals and focused reports are especially useful at this stage.
+Thanks for your interest. CoveDock is planned as a native Swift 6 companion dock for macOS 26 and later, using SwiftUI and AppKit. See the [local build instructions](README.md#build-from-source) to run the shell.
 
 ## Before opening a change
 
@@ -14,7 +14,7 @@ Thanks for your interest. CoveDock is planned as a native Swift 6 companion dock
 - Prefer native SwiftUI and AppKit APIs and follow the platform's accessibility and interaction conventions.
 - Widgets are intended to run independently through ExtensionFoundation and XPC. Keep failures isolated; disabled widgets should do no work.
 - Do not add a dependency, permission, background task, or data collection without explaining why it is needed.
-- Include clear steps to reproduce or verify behavior. As the project gains a build and test setup, use its documented commands and report what you ran.
+- Include clear steps to reproduce or verify behavior. Run the documented build and tests and report what you verified.
 
 ## Pull requests
 

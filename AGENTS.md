@@ -2,7 +2,7 @@
 
 ## Project direction
 
-CoveDock is planned as a native companion dock for macOS 26 and later, built with Swift 6, SwiftUI, and AppKit, with a Liquid Glass presentation. The project is not implemented yet. Treat these as product constraints, not evidence that a specific architecture or API has already been selected.
+CoveDock is planned as a native companion dock for macOS 26 and later, built with Swift 6, SwiftUI, and AppKit, with a Liquid Glass presentation. The root package contains the early app shell. Treat these as product constraints, not evidence that a specific architecture or API has already been selected.
 
 ## Engineering principles
 

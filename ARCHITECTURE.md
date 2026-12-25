@@ -1,6 +1,16 @@
 # Architecture
 
-CoveDock is a planned native macOS 26+ companion dock, built with Swift 6, SwiftUI, and AppKit. The repository is a design baseline; no application code has been implemented yet. Treat the choices below as direction to validate, not shipped behavior.
+The root Swift package targets macOS 26 and Swift 6. Its five targets keep the host independent of the [prototype lifecycle experiments](Documentation/Decisions/001-extension-lifecycle.md).
+
+| Target | Responsibility |
+| --- | --- |
+| CoveDock | App entry point and window composition |
+| CoveCore | Immutable presentation state |
+| CoveDesign | Native SwiftUI glass surface |
+| CoveRuntime | Select enabled providers and reject ambiguous registrations |
+| CoveDockKit | Package-only identifiers reserved for the future SDK |
+
+The shell uses an empty catalog. The remaining sections describe the intended architecture as development continues.
 
 ## App boundary
 
