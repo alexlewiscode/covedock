@@ -24,20 +24,60 @@ struct Browser: NSViewControllerRepresentable {
 struct DiscoveryHost: App {
     @State private var monitor: AppExtensionPoint.Monitor?
     @State private var session = ClockSession()
+    @State private var activeID: String?
+    @State private var retry = 0
+    @State private var managing = false
     @State private var failure: String?
     @AppStorage("showClock") private var enabled = false
 
+    private var clocks: [AppExtensionIdentity] {
+        return monitor?.identities.filter { $0.bundleIdentifier == "dev.covedock.prototype.clock.extension" } ?? []
+    }
+
     private var provider: AppExtensionIdentity? {
-        monitor?.identities.first { $0.bundleIdentifier == "dev.covedock.prototype.clock.extension" }
+        let matches = clocks
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    // On macOS 26.5 even a new Monitor can retain an unregistered UUID.
+    // Read one independent snapshot per activation. Never poll for replacements.
+    @MainActor private func connectClock() async -> String? {
+        do {
+            let snapshots = try AppExtensionIdentity.matching(appExtensionPointIDs: AppExtensionPoint.widget.id)
+            for await snapshot in snapshots {
+                guard !Task.isCancelled else { return nil }
+                let matches = snapshot.filter { $0.bundleIdentifier == "dev.covedock.prototype.clock.extension" }
+                guard matches.count == 1, let clock = matches.first else {
+                    failure = matches.isEmpty ? "No enabled providers" : "Duplicate clock registrations"
+                    return nil
+                }
+                failure = nil
+                activeID = clock.id
+                await session.start(clock, interval: .seconds(60))
+                return clock.id
+            }
+        } catch {
+            if !Task.isCancelled { failure = "Discovery failed: \(error)" }
+        }
+        return nil
     }
 
     var body: some Scene {
         Window("CoveDock · Extension discovery", id: "discovery") {
             VStack(alignment: .leading, spacing: 16) {
                 Text(AppExtensionPoint.widget.id).font(.headline)
-                Browser().frame(minWidth: 480, minHeight: 240)
-                Text(failure ?? provider?.bundleIdentifier ?? "No enabled providers")
+                Button("Manage extensions…") { managing = true }
+                    .sheet(isPresented: $managing) {
+                        VStack {
+                            Browser().frame(minWidth: 480, minHeight: 240)
+                            Button("Done") { managing = false }
+                        }.padding()
+                    }
+                Text(failure ?? (clocks.count > 1 ? "Duplicate clock registrations" : provider?.bundleIdentifier ?? "No enabled providers"))
                 Toggle("Show clock", isOn: $enabled).disabled(provider == nil && !enabled)
+                if enabled && !session.connected && session.status != "Connecting…" {
+                    Button("Reconnect clock") { retry += 1 }
+                }
                 Text(session.status).textSelection(.enabled)
                 HStack {
                     Button("Now") { session.request() }
@@ -51,7 +91,11 @@ struct DiscoveryHost: App {
                 do {
                     monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .widget)
                     let args = CommandLine.arguments
-                    if args.contains("--probe") {
+                    if args.contains("--removal-check") {
+                        await checkRemoval()
+                    } else if args.contains("--reinstall-check") {
+                        await checkReinstall()
+                    } else if args.contains("--probe") {
                         print(provider?.bundleIdentifier ?? "No enabled providers")
                         NSApp.terminate(nil)
                     } else if args.contains("--exercise") || args.contains("--restart-check") {
@@ -62,17 +106,71 @@ struct DiscoveryHost: App {
                     if CommandLine.arguments.count > 1 { print(error); exit(1) }
                 }
             }
-            .task(id: enabled ? provider?.id : nil) {
-                guard !CommandLine.arguments.contains("--exercise"),
+            .task(id: enabled && monitor != nil ? retry : nil) {
+                guard !CommandLine.arguments.contains("--reinstall-check"),
+                      !CommandLine.arguments.contains("--removal-check"),
+                      !CommandLine.arguments.contains("--exercise"),
                       !CommandLine.arguments.contains("--probe") else { return }
-                if enabled, let provider {
-                    await session.start(provider, interval: .seconds(60))
+                if Task.isCancelled { return }
+                if enabled, monitor != nil {
+                    if await connectClock() == nil && !Task.isCancelled {
+                        enabled = false
+                    }
                 } else {
+                    activeID = nil
                     session.stop()
+                }
+            }
+            .onChange(of: provider?.id) { previous, current in
+                if previous != nil && previous != current && (current == nil || current != activeID) {
+                    activeID = nil
+                    session.stop()
+                    enabled = false
                 }
             }
             .onDisappear { session.stop() }
         }
+    }
+
+    @MainActor private func checkRemoval() async {
+        guard let original = provider, !enabled else {
+            print("Enable only the system switch and leave Show clock off")
+            exit(1)
+        }
+        guard await connectClock() == original.id else { exit(1) }
+        await expect { session.replies == 1 }
+        session.request(3)
+        FileHandle.standardOutput.write(Data("REFRESH_PENDING\n".utf8))
+        try? await Task.sleep(for: .seconds(10))
+        print("Cached identities: \(clocks.count), accepted replies: \(session.replies)")
+        guard session.replies == 1, !session.connected, session.status != "Connecting…" else {
+            print("FAIL: late reply or retained connection")
+            exit(1)
+        }
+        print("PASS: transport released before delayed reply")
+        FileHandle.standardOutput.write(Data("REINSTALL_READY\n".utf8))
+        session.stop()
+        try? await Task.sleep(for: .seconds(15))
+        guard let replacement = await connectClock(), replacement != original.id else {
+            print("Expected one new registration: \(failure ?? "unchanged identity")")
+            exit(1)
+        }
+        await expect { session.replies == 2 && session.connected && session.visible }
+        print("PASS: replacement replied in host \(getpid())")
+        session.stop()
+        NSApp.terminate(nil)
+    }
+
+    @MainActor private func checkReinstall() async {
+        guard let replacement = provider, !enabled else {
+            print("Expected one enabled identity and Show clock off. Found \(clocks.count) identities")
+            exit(1)
+        }
+        await session.start(replacement, interval: .seconds(60))
+        await expect { session.replies == 1 && session.visible && session.connected && clocks.count == 1 }
+        print("PASS: one usable clock in fresh host")
+        session.stop()
+        NSApp.terminate(nil)
     }
 
     @MainActor private func exercise(restart: Bool) async {

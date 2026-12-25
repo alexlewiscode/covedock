@@ -3,7 +3,7 @@ import Foundation
 // Fixed-width IPC only. A nonzero sample selects a diagnostic fixture.
 @objc(PrototypeClockWire)
 protocol ClockWire {
-    func snapshot(_ sample: Int32, reply: @escaping (Double, Int32) -> Void)
+    func snapshot(_ sample: Int32, reply: @escaping @Sendable (Double, Int32) -> Void)
 }
 
 enum ClockStamp {
