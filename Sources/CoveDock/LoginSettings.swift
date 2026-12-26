@@ -2,7 +2,15 @@ import CoveCore
 import ServiceManagement
 import SwiftUI
 
+@MainActor @Observable
+final class ExtensionSettings {
+    var layout = Layout()
+}
+
 struct LoginSettings: View {
+    let extensions: ExtensionSettings
+    let providers: [String]
+    let change: (String, CoveCore.Layout.Visibility) -> Void
     @State private var status = SMAppService.mainApp.status
     @State private var failure: String?
     @State private var busy = false
@@ -12,6 +20,35 @@ struct LoginSettings: View {
 
     var body: some View {
         Form {
+            Section("Extensions") {
+                if providers.isEmpty {
+                    Text("No connected extensions")
+                }
+                ForEach(providers, id: \.self) { (id: String) in
+                    let layout = extensions.layout
+                    let status = layout.visibility(of: id)
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(id)
+                            let position = layout.widgetIDs.firstIndex(of: id).map { " · Slot \($0 + 1)" } ?? ""
+                            Text(status.rawValue + position).font(.caption)
+                        }
+                        Spacer()
+                        if status != .disabled {
+                            Button(status == .visible ? "Hide" : "Show") {
+                                change(id, status == .visible ? .hidden : .visible)
+                            }
+                            .accessibilityLabel((status == .visible ? "Hide " : "Show ") + id)
+                        }
+                        Button(status == .disabled ? "Enable" : "Disable") {
+                            change(id, status == .disabled ? .visible : .disabled)
+                        }
+                        .accessibilityLabel((status == .disabled ? "Enable " : "Disable ") + id)
+                    }
+                }
+                Text("Hide removes a placement. Disable stops the provider and keeps its current slot. To uninstall an extension, remove its containing app in Finder.").font(.caption)
+                if !providers.isEmpty { Text("Demo samples have no containing app.").font(.caption) }
+            }
             Section("Appearance") {
                 Picker("Widget size", selection: $appearance.size) {
                     Text("Standard").tag(WidgetSize.standard)
@@ -51,7 +88,7 @@ struct LoginSettings: View {
             Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
         }
         .formStyle(.grouped)
-        .frame(width: 380, height: 390)
+        .frame(width: 380, height: 570)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             status = SMAppService.mainApp.status
         }

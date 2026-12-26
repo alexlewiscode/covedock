@@ -191,3 +191,34 @@ private func settle(_ condition: () -> Bool) async throws {
     #expect(first.status == .revoked && stops == 2 && prompts == 1)
     #expect(second.status == .granted)
 }
+
+@MainActor
+@Test func actionsExpireWithTheirOriginatingSession() async throws {
+    let id = ProviderID("clock")
+    let snapshot = try JSONDecoder().decode(Snapshot.self, from: Data("""
+    {"version":{"major":1,"minor":1},"providerID":"clock","title":"Time",
+     "value":"12:30","generatedAt":1,"expiresAt":4102444800,"actionIDs":["open"]}
+    """.utf8))
+    var sent: [String] = []
+    var published = 0
+    let session = ProviderSession(refresh: { snapshot }, publish: { _ in published += 1 },
+        dispatch: { sent.append($0); return true }, disconnect: {})
+    #expect(session.content(for: id).value == "No data")
+    let consumer = UUID()
+    session.update(consumer, visible: true)
+    try await settle { published == 1 }
+    let old = session.content(for: id)
+    #expect(old.perform("open"))
+    #expect(!old.perform("remove"))
+    #expect(!session.content(for: ProviderID("other")).perform("open"))
+    session.remove(consumer)
+    #expect(session.content(for: id).stale)
+    session.update(consumer, visible: true)
+    try await settle { published == 2 }
+    #expect(!old.perform("open"))
+    let current = session.content(for: id)
+    #expect(current.perform("open"))
+    session.disable()
+    #expect(!current.perform("open"))
+    #expect(sent == ["open", "open"])
+}

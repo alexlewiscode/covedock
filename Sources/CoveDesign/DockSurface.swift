@@ -45,6 +45,7 @@ package final class WidgetInteraction {
 }
 
 package struct DockSurface: View {
+    private let widgets: [String: WidgetContent]
     private let state: DockState
     private let mode: SurfaceMode
     private let appearance: Appearance
@@ -56,7 +57,7 @@ package struct DockSurface: View {
     private let onMove: (String, String) -> Void
     private let onDetails: (Bool) -> Void
 
-    package init(state: DockState, mode: SurfaceMode, vertical: Bool, appearance: Appearance,
+    package init(state: DockState, widgets: [String: WidgetContent] = [:], mode: SurfaceMode, vertical: Bool, appearance: Appearance,
                  interaction: WidgetInteraction, onMove: @escaping (String, String) -> Void, onDetails: @escaping (Bool) -> Void) {
         self.interaction = interaction
         self.onMove = onMove
@@ -64,6 +65,7 @@ package struct DockSurface: View {
         self.appearance = appearance
         self.mode = mode
         self.vertical = vertical
+        self.widgets = widgets
         self.state = state
     }
 
@@ -130,10 +132,15 @@ package struct DockSurface: View {
     }
 
     private func widget(_ id: String) -> some View {
+        let content = widgets[id] ?? WidgetContent(title: id)
+        let summary = content.value + (content.stale ? " · Stale" : "")
         let active = interaction.hovered == id || interaction.source == id
         return segment {
-            Text(id).lineLimit(1).truncationMode(.middle)
-                .frame(minWidth: appearance.size.height + 20, maxWidth: 168, minHeight: appearance.size.height).help(id).accessibilityLabel(id)
+            VStack(spacing: 2) {
+                Text(content.title).font(.headline)
+                Text(summary).font(.caption)
+            }.lineLimit(1).truncationMode(.middle)
+                .frame(minWidth: appearance.size.height + 20, maxWidth: 168, minHeight: appearance.size.height).help(summary)
         }
         .contentShape(Rectangle())
         .overlay {
@@ -156,8 +163,8 @@ package struct DockSurface: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(id)
-        .accessibilityValue("Position \((state.enabledIDs.firstIndex(of: id) ?? 0) + 1) of \(state.enabledIDs.count)")
+        .accessibilityLabel(content.title)
+        .accessibilityValue("\(summary). Position \((state.enabledIDs.firstIndex(of: id) ?? 0) + 1) of \(state.enabledIDs.count)")
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(interaction.selected == id ? .isSelected : [])
         .accessibilityAction { interaction.expanded = id }
@@ -166,8 +173,11 @@ package struct DockSurface: View {
             set: { if !$0 && interaction.expanded == id { interaction.expanded = nil } }
         )) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(id).font(.headline)
-                Text("Sample widget. No provider is running.")
+                Text(content.title).font(.headline)
+                Text(summary)
+                ForEach(content.actions, id: \.self) { action in
+                    Button(action) { _ = content.perform(action) }
+                }
                 Button("Close") { interaction.expanded = nil }
                     .keyboardShortcut(.cancelAction)
             }

@@ -1,3 +1,4 @@
+import CoveCore
 import AppKit
 import CoveDockKit
 import Foundation
@@ -12,6 +13,7 @@ package final class ProviderSession: NSObject {
     private let sleep: (Instant) async throws -> Void
     private let refresh: () async throws -> Snapshot
     private let publish: (Snapshot) -> Void
+    private let dispatch: (String) -> Bool
     private let disconnect: () -> Void
     private var consumers: [UUID: Bool] = [:]
     private var work: Task<Void, Never>?
@@ -34,6 +36,7 @@ package final class ProviderSession: NSObject {
                  sleep: @escaping (Instant) async throws -> Void = { try await Task.sleep(until: $0) },
                  refresh: @escaping () async throws -> Snapshot,
                  publish: @escaping (Snapshot) -> Void,
+                 dispatch: @escaping (String) -> Bool = { _ in false },
                  disconnect: @escaping () -> Void) {
         self.center = center
         self.interval = interval.map { max(.seconds(1), $0) }
@@ -41,6 +44,7 @@ package final class ProviderSession: NSObject {
         self.sleep = sleep
         self.refresh = refresh
         self.publish = publish
+        self.dispatch = dispatch
         self.disconnect = disconnect
         super.init()
         center.addObserver(self, selector: #selector(suspendSession), name: NSWorkspace.willSleepNotification, object: nil)
@@ -123,6 +127,7 @@ package final class ProviderSession: NSObject {
     }
 
     private func failed(_ error: Error) {
+        generation += 1
         pending = false
         unavailable = true
         failures += 1
@@ -182,5 +187,22 @@ package final class ProviderSession: NSObject {
         work?.cancel()
         timer?.cancel()
         if visible { disconnect() }
+    }
+}
+
+extension ProviderSession {
+    package func content(for provider: ProviderID) -> WidgetContent {
+        guard let snapshot = lastSnapshot, snapshot.providerID == provider.bundleIdentifier else {
+            return WidgetContent(title: provider.bundleIdentifier)
+        }
+        let token = generation
+        let stale = unavailable || !visible || sleeping || !snapshot.isFresh(at: Int64(Date().timeIntervalSince1970))
+        return WidgetContent(title: snapshot.title, value: snapshot.value, stale: stale,
+                             actions: snapshot.actionIDs) { [weak self] action in
+            guard let self, self.generation == token, self.visible, !self.disabled,
+                  !self.sleeping, !self.unavailable, self.lastSnapshot == snapshot,
+                  snapshot.isFresh(at: Int64(Date().timeIntervalSince1970)) else { return false }
+            return self.dispatch(action)
+        }
     }
 }

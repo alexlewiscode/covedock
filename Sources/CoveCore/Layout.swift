@@ -78,3 +78,25 @@ extension Layout {
         return true
     }
 }
+
+extension Layout {
+    package enum Visibility: String, CaseIterable {
+        case visible = "Visible", hidden = "Hidden", disabled = "Disabled"
+    }
+
+    package func visibility(of id: String) -> Visibility {
+        guard enabledProviders?.contains(id) == true else { return .disabled }
+        return widgetIDs.contains(id) ? .visible : .hidden
+    }
+
+    package mutating func setVisibility(_ value: Visibility, for id: String) {
+        if enabledProviders == nil { enabledProviders = [] }
+        if value == .disabled {
+            enabledProviders?.remove(id)
+            return
+        }
+        enabledProviders?.insert(id)
+        if value == .hidden { widgetIDs.removeAll { $0 == id } }
+        else if !widgetIDs.contains(id) { widgetIDs.append(id) }
+    }
+}
