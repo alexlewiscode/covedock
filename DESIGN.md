@@ -22,4 +22,6 @@ The clock is the first design prototype. Use it to test the dock's everyday dens
 
 ## Validation
 
-No design implementation exists yet. Review prototypes at common window sizes and appearance modes, with no extensions, with the clock enabled, and with an extension unavailable. Validate the actual macOS 26 APIs before making Liquid Glass or extension behavior a hard dependency.
+Unified uses one glass background. Islands applies separate backgrounds in a shared glass container. Both use a 10-point gap, headline and body styles, and a 44-point square information target. Increased contrast or reduced transparency selects a system window background with an outline. Long labels truncate in the middle and retain their full accessibility name.
+
+Review prototypes at common window sizes and appearance modes, with no extensions, with the clock enabled, and with an extension unavailable. Validate the actual macOS 26 APIs before making Liquid Glass or extension behavior a hard dependency.

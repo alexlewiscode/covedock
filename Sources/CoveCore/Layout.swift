@@ -1,7 +1,17 @@
 import Foundation
 
+package enum SurfaceMode: String, Codable, CaseIterable, Sendable {
+    case unified, islands
+}
+
 package struct Layout: Codable, Equatable, Sendable {
     private var version = 1
+    // A missing value preserves layouts saved before grouping was introduced.
+    private var surfaceMode: SurfaceMode?
+    package var mode: SurfaceMode {
+        get { surfaceMode ?? .unified }
+        set { surfaceMode = newValue }
+    }
     package var edge: DockEdge
     package var autoHide: Bool
     package var widgetIDs: [String]

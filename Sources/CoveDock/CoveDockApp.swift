@@ -95,6 +95,12 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         _ = add("Focus CoveDock (arrow keys)", #selector(focus))
         add("Auto-hide CoveDock", #selector(toggleAutoHide)).state = autoHide ? .on : .off
         menu.addItem(.separator())
+        for mode in SurfaceMode.allCases {
+            let entry = add(mode.rawValue.capitalized, #selector(changeMode(_:)))
+            entry.representedObject = mode.rawValue
+            entry.state = mode == layout.mode ? .on : .off
+        }
+        menu.addItem(.separator())
         for option in DockEdge.allCases {
             let entry = add(option.rawValue.capitalized, #selector(move(_:)))
             entry.representedObject = option.rawValue
@@ -105,13 +111,22 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         menu.addItem(withTitle: "Quit CoveDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
+    @objc private func changeMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = SurfaceMode(rawValue: raw) else { return }
+        layout.mode = mode
+        if !testing { layout.save() }
+        detailsOpen = false
+        place(edge)
+        show()
+    }
+
     private func place(_ selection: DockEdge) {
         if !testing && selection != layout.edge {
             layout.edge = selection
             layout.save()
         }
         edge = selection
-        let view = NSHostingView(rootView: DockSurface(state: state, vertical: edge.vertical) { [weak self] open in
+        let view = NSHostingView(rootView: DockSurface(state: state, mode: layout.mode, vertical: edge.vertical) { [weak self] open in
             self?.detailsOpen = open
             self?.evaluate()
         })
@@ -238,6 +253,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let before = workspace.frontmostApplication?.processIdentifier
         precondition(before != nil && state.enabledIDs.isEmpty)
         for cycle in 0..<3 {
+            layout.mode = cycle == 1 ? .islands : .unified
             for option in DockEdge.allCases {
                 place(option)
                 show()
