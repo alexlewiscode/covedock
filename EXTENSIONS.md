@@ -52,3 +52,11 @@ The package-internal JSON contract uses a version object with integer major and 
 ```
 
 The provider bundle identifier and both display strings must contain non-whitespace text. Times are integer Unix seconds. Freshness includes the generation instant and excludes expiry. Version 1.0 may omit the action list, which defaults to empty. Action IDs are unique, nonblank, provider-scoped tokens. The host must verify identity against the connection and enforce payload limits before accepting data over XPC. This draft only implements the format and freshness rules.
+
+## Runtime eligibility and XPC requests
+
+The host persists enabled provider IDs separately from placement. Missing consent defaults to off for real providers. Only legacy demo layouts infer sample selection from placement. Each discovery update supplies a complete catalog. Missing, revoked or duplicate identities are ineligible even with saved consent. Deactivation by the system leaves the saved preference intact.
+
+The runtime checks eligibility before asking the caller for a dedicated, unresumed connection to the verified provider. The caller owns endpoint authentication and must cancel outstanding work when eligibility changes. The request owns connection invalidation. The only reply type is Data. Current provisional limits are 64 KiB before JSON decoding, 16 provider-scoped action IDs from a host allowlist and a two-second response deadline. The byte check occurs after Foundation delivers Data, so it cannot bound transport allocation.
+
+The anonymous listener tests exercise this path locally. The signed clock prototype still uses its fixed-width wire format. Production discovery and connection lifecycle integration remain outstanding.
