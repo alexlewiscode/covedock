@@ -19,7 +19,7 @@ Check for main-thread stalls, retained processes or timers after disable, unboun
 
 ## Current uncertainty
 
-There is no implementation or baseline yet. ExtensionFoundation lifecycle overhead, XPC behavior, snapshot transport, and Liquid Glass rendering costs need measurement on supported hardware and macOS 26. Do not claim performance targets until those measurements exist.
+See the [host profiling baseline](Documentation/Profiling.md) for early measurements and the accessibility matrix. ExtensionFoundation lifecycle overhead, XPC behavior, snapshot transport, and Liquid Glass rendering costs need measurement on supported hardware and macOS 26. Do not claim performance targets until those measurements exist.
 
 ## Disable test
 
