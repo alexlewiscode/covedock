@@ -91,3 +91,10 @@ In normal mode, Add Battery reads the internal battery and subscribes to macOS
 power-source changes. Remove Battery drops that subscription. The demo retains
 its empty Battery fixture for accessibility testing. Both previews currently run
 in the host while signed extension integration remains pending.
+
+### First launch and layout
+
+On a fresh layout, Skip starts empty. Add Battery and Choose Folder… are
+optional. Existing layouts bypass the welcome screen. From the menu bar,
+choose Layout → Before item → Separator or Spacer. None removes the decoration.
+Decorations follow their item when reordered and never register as providers.
