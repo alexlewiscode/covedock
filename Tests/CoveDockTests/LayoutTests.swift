@@ -36,3 +36,22 @@ import Testing
         }
     }
 }
+
+@Test func moveAcrossIslandsAndReload() throws {
+    let name = "CoveDockTests." + UUID().uuidString
+    let store = try #require(UserDefaults(suiteName: name))
+    defer { store.removePersistentDomain(forName: name) }
+    var layout = Layout(widgetIDs: ["A", "offline", "B", "C"])
+    layout.mode = .islands
+    let visible = ["A", "B", "C"]
+    let moved = layout.move("A", to: "C", visible: visible)
+    #expect(moved)
+    let stale = layout.move("A", to: "B", visible: visible)
+    #expect(!stale)
+    layout.save(to: store)
+    var restored = Layout.load(from: store)
+    #expect(restored.widgetIDs == ["B", "offline", "C", "A"])
+    let reversedMove = restored.move("A", to: "B", visible: ["B", "C", "A"])
+    #expect(reversedMove)
+    #expect(restored.widgetIDs == ["A", "offline", "B", "C"])
+}
