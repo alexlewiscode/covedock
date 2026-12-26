@@ -17,6 +17,7 @@ private final class DockPanel: NSPanel {
     var interaction = WidgetInteraction()
     var ids: [String] = []
     var commit: ((String, String) -> Void)?
+    private var dragged = false
     var dragChanged: (() -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
@@ -26,11 +27,13 @@ private final class DockPanel: NSPanel {
         switch event.type {
         case .leftMouseDown:
             if let id = interaction.hit(point) {
+                dragged = false
                 interaction.source = id
                 dragChanged?()
                 return
             }
         case .leftMouseDragged where interaction.source != nil:
+            dragged = true
             interaction.target = interaction.hit(point)
             return
         case .leftMouseUp where interaction.source != nil:
@@ -38,10 +41,20 @@ private final class DockPanel: NSPanel {
             interaction.cancel()
             if let source, let destination = interaction.hit(point), destination != source {
                 commit?(source, destination)
+            } else if !dragged, let source, interaction.hit(point) == source {
+                interaction.expanded = source
             }
             dragChanged?()
             return
         case .keyDown where !ids.isEmpty:
+            if event.keyCode == 53, interaction.expanded != nil {
+                interaction.expanded = nil
+                return
+            }
+            if [36, 49, 76].contains(event.keyCode), let selected = interaction.selected {
+                interaction.expanded = selected
+                return
+            }
             if event.keyCode == 48 {
                 let current = interaction.selected.flatMap { ids.firstIndex(of: $0) }
                 let reverse = event.modifierFlags.contains(.shift)
@@ -62,7 +75,7 @@ private final class DockPanel: NSPanel {
     }
 
     override func resignKey() {
-        interaction.selected = nil
+        if interaction.expanded == nil { interaction.selected = nil }
         super.resignKey()
     }
 
@@ -131,7 +144,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         panel.selectEdge = { [weak self] in self?.place($0) }
         if !testing {
             layout = Layout.load(from: store)
-            if demo && layout.widgetIDs.isEmpty { layout.widgetIDs = examples }
+            if demo && store.data(forKey: "dock.layout") == nil { layout.widgetIDs = examples }
         }
         place(layout.edge)
         if testing {
@@ -172,8 +185,29 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             entry.state = option == edge ? .on : .off
         }
         menu.addItem(.separator())
+        if demo || testing {
+            for id in examples {
+                let verb = panel.ids.contains(id) ? "Remove" : "Add"
+                add("\(verb) \(id)", #selector(toggleWidget(_:))).representedObject = id
+            }
+            menu.addItem(.separator())
+        }
         _ = add("Settings…", #selector(openSettings))
         menu.addItem(withTitle: "Quit CoveDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    @objc private func toggleWidget(_ sender: NSMenuItem) {
+        guard demo || testing, let id = sender.representedObject as? String,
+              examples.contains(id) else { return }
+        if layout.widgetIDs.contains(id) {
+            layout.widgetIDs.removeAll { $0 == id }
+        } else {
+            layout.widgetIDs.append(id)
+        }
+        if !testing { layout.save(to: store) }
+        place(edge)
+        focus()
+        panel.interaction.selected = panel.ids.contains(id) ? id : panel.ids.first
     }
 
     @objc private func changeMode(_ sender: NSMenuItem) {
@@ -210,6 +244,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             layout.save(to: store)
         }
         edge = selection
+        detailsOpen = false
         panel.interaction = WidgetInteraction()
         let view = NSHostingView(rootView: surface())
         contentSize = view.fittingSize
@@ -404,6 +439,17 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         autoHide = false
         print("PASS: hidden panel recovered through menu")
         print("PASS: cancelled dwell, reveal, held dismissal and delayed hide")
+        let entry = NSMenuItem()
+        entry.representedObject = examples[0]
+        toggleWidget(entry)
+        precondition(panel.ids == [examples[0]])
+        sendKey(13, code: 36)
+        precondition(panel.interaction.expanded == examples[0])
+        sendKey(27, code: 53)
+        precondition(panel.interaction.expanded == nil && panel.isVisible)
+        toggleWidget(entry)
+        precondition(panel.ids.isEmpty)
+        print("PASS: sample add, keyboard expansion, dismissal and removal")
         layout.widgetIDs = examples
         for mode in SurfaceMode.allCases {
             layout.mode = mode

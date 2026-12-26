@@ -25,6 +25,7 @@ private struct Chrome: ViewModifier {
 @MainActor @Observable
 package final class WidgetInteraction {
     package init() {}
+    package var expanded: String?
     package var hovered: String?
     package var selected: String?
     package var source: String?
@@ -152,6 +153,27 @@ package struct DockSurface: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(id)
+        .accessibilityValue("Position \((state.enabledIDs.firstIndex(of: id) ?? 0) + 1) of \(state.enabledIDs.count)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(interaction.selected == id ? .isSelected : [])
+        .accessibilityAction { interaction.expanded = id }
+        .popover(isPresented: Binding(
+            get: { interaction.expanded == id },
+            set: { if !$0 && interaction.expanded == id { interaction.expanded = nil } }
+        )) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(id).font(.headline)
+                Text("Sample widget. No provider is running.")
+                Button("Close") { interaction.expanded = nil }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .frame(width: 220, alignment: .leading)
+            .padding()
+        }
+        .onChange(of: interaction.expanded == id) { _, open in
+            onDetails(open || interaction.expanded != nil || details)
+        }
         .accessibilityAction(named: "Move earlier") { move(id, by: -1) }
         .accessibilityAction(named: "Move later") { move(id, by: 1) }
     }
