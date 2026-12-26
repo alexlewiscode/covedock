@@ -35,3 +35,19 @@ package struct Layout: Codable, Equatable, Sendable {
         if let data = try? JSONEncoder().encode(self) { store.set(data, forKey: "dock.layout") }
     }
 }
+
+extension Layout {
+    // Reorder only displayed slots. Unavailable providers keep their saved positions.
+    @discardableResult
+    package mutating func move(_ source: String, to target: String, visible: [String]) -> Bool {
+        let ids = Set(visible)
+        let slots = widgetIDs.indices.filter { ids.contains(widgetIDs[$0]) }
+        guard source != target, slots.map({ widgetIDs[$0] }) == visible,
+              let from = visible.firstIndex(of: source), let to = visible.firstIndex(of: target)
+        else { return false }
+        var result = visible
+        result.insert(result.remove(at: from), at: to)
+        for (index, id) in zip(slots, result) { widgetIDs[index] = id }
+        return true
+    }
+}

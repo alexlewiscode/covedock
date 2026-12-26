@@ -14,6 +14,58 @@ struct CoveDockApp: App {
 }
 
 private final class DockPanel: NSPanel {
+    var interaction = WidgetInteraction()
+    var ids: [String] = []
+    var commit: ((String, String) -> Void)?
+    var dragChanged: (() -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        // AppKit window coordinates start at the bottom. SwiftUI measures from the top.
+        let location = event.locationInWindow
+        let point = CGPoint(x: location.x, y: frame.height - location.y)
+        switch event.type {
+        case .leftMouseDown:
+            if let id = interaction.hit(point) {
+                interaction.source = id
+                dragChanged?()
+                return
+            }
+        case .leftMouseDragged where interaction.source != nil:
+            interaction.target = interaction.hit(point)
+            return
+        case .leftMouseUp where interaction.source != nil:
+            let source = interaction.source
+            interaction.cancel()
+            if let source, let destination = interaction.hit(point), destination != source {
+                commit?(source, destination)
+            }
+            dragChanged?()
+            return
+        case .keyDown where !ids.isEmpty:
+            if event.keyCode == 48 {
+                let current = interaction.selected.flatMap { ids.firstIndex(of: $0) }
+                let reverse = event.modifierFlags.contains(.shift)
+                let index = (current ?? (reverse ? 0 : -1)) + (reverse ? -1 : 1)
+                interaction.selected = ids[(index + ids.count) % ids.count]
+                return
+            }
+            if event.modifierFlags.contains(.option), let id = interaction.selected,
+               let index = ids.firstIndex(of: id), let key = event.specialKey,
+               [.leftArrow, .rightArrow, .upArrow, .downArrow].contains(key) {
+                let next = index + (key == .leftArrow || key == .upArrow ? -1 : 1)
+                if ids.indices.contains(next) { commit?(id, ids[next]) }
+                return
+            }
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
+    override func resignKey() {
+        interaction.selected = nil
+        super.resignKey()
+    }
+
     override var canBecomeKey: Bool { true }
     var selectEdge: ((DockEdge) -> Void)?
 
@@ -27,16 +79,24 @@ private final class DockPanel: NSPanel {
         }
     }
 
-    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
+    override func cancelOperation(_ sender: Any?) {
+        if interaction.source != nil { interaction.cancel(); dragChanged?() }
+        else { orderOut(nil) }
+    }
 }
 
 @MainActor
 private final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let testing = CommandLine.arguments.contains("--smoke-test")
+    private let demo = CommandLine.arguments.contains("--demo-widgets")
+    private let examples = ["Clock", "Weather", "Battery"]
+    private var store: UserDefaults {
+        demo ? UserDefaults(suiteName: "dev.covedock.demo")! : .standard
+    }
     private var layout = Layout()
     private var settingsWindow: NSWindow?
     private var state: DockState {
-        ProviderCatalog(installed: []).state(enabled: layout.widgetIDs.map { .init($0) })
+        ProviderCatalog(installed: (demo || testing) ? examples.map { .init($0) } : []).state(enabled: layout.widgetIDs.map { .init($0) })
     }
     private let panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
@@ -65,9 +125,14 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        panel.dragChanged = { [weak self] in self?.evaluate() }
+        panel.commit = { [weak self] source, target in self?.reorder(source, target) }
         panel.title = "CoveDock"
         panel.selectEdge = { [weak self] in self?.place($0) }
-        if !testing { layout = Layout.load() }
+        if !testing {
+            layout = Layout.load(from: store)
+            if demo && layout.widgetIDs.isEmpty { layout.widgetIDs = examples }
+        }
         place(layout.edge)
         if testing {
             Task { await smokeTest() }
@@ -114,22 +179,39 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     @objc private func changeMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = SurfaceMode(rawValue: raw) else { return }
         layout.mode = mode
-        if !testing { layout.save() }
+        if !testing { layout.save(to: store) }
         detailsOpen = false
         place(edge)
         show()
     }
 
+    private func reorder(_ source: String, _ target: String) {
+        guard layout.move(source, to: target, visible: panel.ids) else { return }
+        if !testing { layout.save(to: store) }
+        let host = panel.contentView?.subviews.first as? NSHostingView<DockSurface>
+        host?.rootView = surface()
+    }
+
+    private func surface() -> DockSurface {
+        let snapshot = state
+        panel.ids = snapshot.enabledIDs
+        return DockSurface(state: snapshot, mode: layout.mode, vertical: edge.vertical,
+            interaction: panel.interaction, onMove: { [weak self] source, target in
+                self?.reorder(source, target)
+            }, onDetails: { [weak self] open in
+                self?.detailsOpen = open
+                self?.evaluate()
+            })
+    }
+
     private func place(_ selection: DockEdge) {
         if !testing && selection != layout.edge {
             layout.edge = selection
-            layout.save()
+            layout.save(to: store)
         }
         edge = selection
-        let view = NSHostingView(rootView: DockSurface(state: state, mode: layout.mode, vertical: edge.vertical) { [weak self] open in
-            self?.detailsOpen = open
-            self?.evaluate()
-        })
+        panel.interaction = WidgetInteraction()
+        let view = NSHostingView(rootView: surface())
         contentSize = view.fittingSize
         view.sizingOptions = []
         let container = NSView(frame: CGRect(origin: .zero, size: contentSize))
@@ -165,7 +247,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     @objc private func toggleAutoHide() {
         switchAutoHide()
         layout.autoHide = autoHide
-        layout.save()
+        layout.save(to: store)
     }
 
     @objc private func openSettings() {
@@ -206,7 +288,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             if !panel.isVisible || panel.frame.contains(NSEvent.mouseLocation) { waitingForEntry = false }
             else { schedule(nil); return }
         }
-        schedule(PanelPolicy.transition(visible: panel.isVisible, held: detailsOpen || panel.isKeyWindow,
+        schedule(PanelPolicy.transition(visible: panel.isVisible, held: detailsOpen || panel.isKeyWindow || panel.interaction.source != nil,
             pointer: NSEvent.mouseLocation, panel: panel.frame, area: displayFrame, edge: edge))
     }
 
@@ -220,13 +302,21 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             do { try await Task.sleep(for: action.delay) } catch { return }
             guard let self, self.pending == action else { return }
             self.pending = nil
-            if action == .reveal { self.show() } else { self.panel.orderOut(nil) }
+            if action == .reveal { self.show(animated: true) } else { self.panel.orderOut(nil) }
         }
     }
 
-    private func show() {
+    private func show(animated: Bool = false) {
         reposition()
+        let fade = animated && !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.alphaValue = fade ? 0 : 1
         panel.orderFrontRegardless()
+        if fade {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.14
+                panel.animator().alphaValue = 1
+            }
+        }
         evaluate()
     }
 
@@ -271,9 +361,9 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         }
         focus()
         precondition(panel.isKeyWindow)
-        func sendKey(_ key: UInt32, code: UInt16) {
+        func sendKey(_ key: UInt32, code: UInt16, flags: NSEvent.ModifierFlags = []) {
             let characters = String(UnicodeScalar(key)!)
-            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                 context: nil, characters: characters, charactersIgnoringModifiers: characters,
                 isARepeat: false, keyCode: code)!
@@ -314,6 +404,26 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         autoHide = false
         print("PASS: hidden panel recovered through menu")
         print("PASS: cancelled dwell, reveal, held dismissal and delayed hide")
+        layout.widgetIDs = examples
+        for mode in SurfaceMode.allCases {
+            layout.mode = mode
+            for side in [DockEdge.bottom, .left] {
+                place(side)
+                focus()
+                let frame = panel.frame
+                let original = panel.ids
+                sendKey(9, code: 48)
+                sendKey(UInt32(NSEvent.SpecialKey.rightArrow.rawValue), code: 124, flags: .option)
+                precondition(panel.ids == [original[1], original[0], original[2]])
+                for i in 0..<12 {
+                    panel.interaction.hovered = i.isMultiple(of: 2) ? panel.ids[1] : nil
+                    try? await Task.sleep(for: .milliseconds(16))
+                    precondition(panel.frame == frame)
+                }
+                panel.orderOut(nil)
+            }
+        }
+        print("PASS: keyboard reorder and stable hover bounds on both axes and modes")
         NSApp.terminate(nil)
     }
 }

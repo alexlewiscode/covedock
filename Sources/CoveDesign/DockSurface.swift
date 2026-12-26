@@ -22,15 +22,42 @@ private struct Chrome: ViewModifier {
     }
 }
 
+@MainActor @Observable
+package final class WidgetInteraction {
+    package init() {}
+    package var hovered: String?
+    package var selected: String?
+    package var source: String?
+    package var target: String?
+    private var frames: [String: CGRect] = [:]
+
+    func record(_ id: String, frame: CGRect) { frames[id] = frame }
+
+    package func hit(_ point: CGPoint) -> String? {
+        frames.first { $0.value.insetBy(dx: -4, dy: -4).contains(point) }?.key
+    }
+
+    package func cancel() {
+        source = nil
+        target = nil
+    }
+}
+
 package struct DockSurface: View {
     private let state: DockState
     private let mode: SurfaceMode
     private let vertical: Bool
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var details = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let interaction: WidgetInteraction
+    private let onMove: (String, String) -> Void
     private let onDetails: (Bool) -> Void
 
-    package init(state: DockState, mode: SurfaceMode, vertical: Bool, onDetails: @escaping (Bool) -> Void) {
+    package init(state: DockState, mode: SurfaceMode, vertical: Bool,
+                 interaction: WidgetInteraction, onMove: @escaping (String, String) -> Void, onDetails: @escaping (Bool) -> Void) {
+        self.interaction = interaction
+        self.onMove = onMove
         self.onDetails = onDetails
         self.mode = mode
         self.vertical = vertical
@@ -60,10 +87,7 @@ package struct DockSurface: View {
                     }
                 } else {
                     ForEach(state.enabledIDs, id: \.self) { id in
-                        segment {
-                            Text(id).lineLimit(1).truncationMode(.middle)
-                                .frame(maxWidth: 168).help(id).accessibilityLabel(id)
-                        }
+                        widget(id)
                     }
                 }
                 Button {
@@ -93,5 +117,55 @@ package struct DockSurface: View {
             .modifier(Chrome(enabled: mode == .unified))
         }
         .padding(4)
+    }
+
+    private func move(_ id: String, by offset: Int) {
+        guard let index = state.enabledIDs.firstIndex(of: id),
+              state.enabledIDs.indices.contains(index + offset) else { return }
+        onMove(id, state.enabledIDs[index + offset])
+    }
+
+    private func widget(_ id: String) -> some View {
+        let active = interaction.hovered == id || interaction.source == id
+        return segment {
+            Text(id).lineLimit(1).truncationMode(.middle)
+                .frame(minWidth: 64, maxWidth: 168).help(id).accessibilityLabel(id)
+        }
+        .contentShape(Rectangle())
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color.primary.opacity(active ? 0.12 : 0))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: active)
+                .allowsHitTesting(false)
+        }
+        .overlay { insertionMark(id) }
+        .onHover { inside in
+            if inside { interaction.hovered = id } else if interaction.hovered == id { interaction.hovered = nil }
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            interaction.record(id, frame: $0)
+        }
+        .overlay {
+            if interaction.selected == id {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Move earlier") { move(id, by: -1) }
+        .accessibilityAction(named: "Move later") { move(id, by: 1) }
+    }
+
+    @ViewBuilder private func insertionMark(_ id: String) -> some View {
+        if let dragged = interaction.source, interaction.target == id,
+           let source = state.enabledIDs.firstIndex(of: dragged),
+           let destination = state.enabledIDs.firstIndex(of: id), source != destination {
+            let after = destination > source
+            Capsule().fill(Color.accentColor)
+                .frame(width: vertical ? nil : 3, height: vertical ? 3 : nil)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: vertical ? (after ? .bottom : .top) : (after ? .trailing : .leading))
+                .allowsHitTesting(false)
+        }
     }
 }

@@ -53,3 +53,12 @@ CoveDock keeps one panel across Spaces, including full-screen Spaces where macOS
 Choose **Settings…** in the CoveDock menu to manage **Open CoveDock at login**. Registration is opt-in. The toggle reads the system registration status. Use **Open Login Items…** to review approval in System Settings. Test registration with a stable installed build before relying on it. Development bundles can move when rebuilt.
 
 The host stores a versioned layout in user defaults, including ordered provider identifiers. Invalid, duplicate or unsupported data falls back to the bottom edge with auto-hide off and no widgets. The smoke test ignores saved layouts.
+
+## Try widget interactions
+
+After building, quit the normal host and run `open .build/CoveDock.app --args --demo-widgets`. The three sample labels use a separate preferences suite and launch no providers. Quit and reopen without the flag to return to the normal layout.
+
+- Drag a label over another. The accent line marks the insertion side. Release over the destination to commit or outside the labels to cancel.
+- Choose **Focus CoveDock** from the menu bar. Use Tab or Shift-Tab to select a label and Option with an arrow key to move it earlier or later. Plain arrow keys still change the panel edge.
+- Switch between Unified and Islands and relaunch the demo to check the saved order. Hidden providers retain their saved slots.
+- With auto-hide enabled, pause at the edge to reveal the panel. Reduce Motion makes hover and reveal feedback immediate after the dwell delay.

@@ -25,3 +25,7 @@ The clock is the first design prototype. Use it to test the dock's everyday dens
 Unified uses one glass background. Islands applies separate backgrounds in a shared glass container. Both use a 10-point gap, headline and body styles, and a 44-point square information target. Increased contrast or reduced transparency selects a system window background with an outline. Long labels truncate in the middle and retain their full accessibility name.
 
 Review prototypes at common window sizes and appearance modes, with no extensions, with the clock enabled, and with an extension unavailable. Validate the actual macOS 26 APIs before making Liquid Glass or extension behavior a hard dependency.
+
+## Widget feedback
+
+Pointer feedback changes the fill of a fixed overlay over 120 ms. Edge reveal fades the panel in over 140 ms. Reduce Motion removes both interpolations. The 220 ms dwell and 500 ms dismissal delays remain independent of animation. Reordering uses one insertion indicator and commits only on a valid drop. Keyboard selection uses a separate accent outline.
