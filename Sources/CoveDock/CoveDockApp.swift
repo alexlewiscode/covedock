@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import CoveCore
 import CoveDesign
@@ -102,6 +103,7 @@ private final class DockPanel: NSPanel {
 private final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let testing = CommandLine.arguments.contains("--smoke-test")
     private let demo = CommandLine.arguments.contains("--demo-widgets")
+    private var minuteDriver: MinuteDriver?
     private let examples = ["Clock", "Weather", "Battery"]
     private var store: UserDefaults {
         demo ? UserDefaults(suiteName: "dev.covedock.demo")! : .standard
@@ -113,7 +115,9 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
     private var settingsWindow: NSWindow?
     private var state: DockState {
-        let catalog = ProviderCatalog(installed: (demo || testing) ? examples.map { .init($0) } : [])
+        let pins = (layout.pinnedApps ?? []).map { "app:" + $0 }
+        let identifiers = ((demo || testing) ? examples : []) + pins
+        let catalog = ProviderCatalog(installed: identifiers.map { .init($0) })
         return catalog.state(placement: layout.widgetIDs, enabled: layout.enabledProviders ?? [])
     }
     private let panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -199,8 +203,62 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             }
             menu.addItem(.separator())
         }
+        _ = add("Pin Application…", #selector(chooseApplication))
+        for id in layout.pinnedApps ?? [] {
+            add("Unpin " + id, #selector(unpin(_:))).representedObject = id
+        }
         _ = add("Settings…", #selector(openSettings))
         menu.addItem(withTitle: "Quit CoveDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    @objc private func chooseApplication() {
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.applicationBundle]
+        picker.directoryURL = URL(fileURLWithPath: "/Applications")
+        picker.prompt = "Pin"
+        NSApp.activate()
+        guard picker.runModal() == .OK, let url = picker.url,
+              let id = Bundle(url: url)?.bundleIdentifier else { return }
+        layout.pin(id)
+        applyPins()
+    }
+
+    @objc private func unpin(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        layout.unpin(id)
+        applyPins()
+    }
+
+    private func applyPins() {
+        if !testing { layout.save(to: store) }
+        place(edge)
+        show()
+    }
+
+    private func pinnedContent(_ id: String) -> WidgetContent {
+        let url = PinnedApplication.resolve(id)
+        let title = url?.deletingPathExtension().lastPathComponent ?? id
+        return WidgetContent(title: title, value: url == nil ? "Missing" : "Application",
+                             actions: [url == nil ? "Try Again" : "Open", "Unpin"]) { [weak self] action in
+            guard let self, self.panel.ids.contains("app:" + id) else { return false }
+            self.panel.interaction.expanded = nil
+            if action == "Unpin" {
+                self.layout.unpin(id)
+                self.applyPins()
+            } else if action == "Try Again" {
+                self.place(self.edge)
+            } else {
+                Task { @MainActor in
+                    do { try await PinnedApplication.launch(id) }
+                    catch {
+                        self.place(self.edge)
+                        let alert = NSAlert(error: error)
+                        alert.runModal()
+                    }
+                }
+            }
+            return true
+        }
     }
 
     @objc private func toggleWidget(_ sender: NSMenuItem) {
@@ -240,13 +298,24 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         panel.ids = snapshot.enabledIDs
         var widgets: [String: WidgetContent] = [:]
         if demo || testing {
-            widgets["Clock"] = WidgetContent(title: "Clock", value: "12:30", actions: ["Settings…"]) { [weak self] _ in
+            if demo && panel.ids.contains("Clock") {
+                if minuteDriver == nil {
+                    minuteDriver = MinuteDriver { [weak self] in
+                        guard let self, let host = self.panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
+                        host.rootView = self.surface()
+                    }
+                }
+            } else { minuteDriver = nil }
+            widgets["Clock"] = WidgetContent(title: "Clock", value: MinuteClock.text(at: Date()), actions: ["Settings…"]) { [weak self] _ in
                 guard let self, self.panel.ids.contains("Clock") else { return false }
                 self.panel.interaction.expanded = nil
                 self.openSettings()
                 return true
             }
             widgets["Weather"] = WidgetContent(title: "Weather", value: "18 °C", stale: true)
+        }
+        for id in layout.pinnedApps ?? [] where panel.ids.contains("app:" + id) {
+            widgets["app:" + id] = pinnedContent(id)
         }
         return DockSurface(state: snapshot, widgets: widgets, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
             interaction: panel.interaction, onMove: { [weak self] source, target in

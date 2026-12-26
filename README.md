@@ -56,11 +56,11 @@ The host stores a versioned layout in user defaults, including ordered provider 
 
 ## Try widget interactions
 
-After building, quit the normal host and run `open .build/CoveDock.app --args --demo-widgets`. The three sample labels use a separate preferences suite and launch no providers. Quit and reopen without the flag to return to the normal layout.
+After building, quit the normal host and run `open .build/CoveDock.app --args --demo-widgets`. The three sample widgets use a separate preferences suite and launch no providers. Quit and reopen without the flag to return to the normal layout.
 
 - Drag a label over another. The accent line marks the insertion side. Release over the destination to commit or outside the labels to cancel.
 - Choose **Focus CoveDock** from the menu bar. Use Tab or Shift-Tab to select a label and Option with an arrow key to move it earlier or later. Plain arrow keys still change the panel edge.
-- Switch between Unified and Islands and relaunch the demo to check the saved order. Hidden providers retain their saved slots.
+- Switch between Unified and Islands and relaunch the demo to check the saved order. Disabled providers retain their saved slots.
 - With auto-hide enabled, pause at the edge to reveal the panel. Reduce Motion makes hover and reveal feedback immediate after the dwell delay.
 
 In demo mode, use the menu bar’s Add and Remove commands to change the samples. Removing all samples keeps the demo empty across relaunches. Choose Focus CoveDock, then Tab or Shift-Tab to select a widget. Return or Space opens its details. Click outside or press Escape to dismiss. With VoiceOver, use the widget’s default action to expand and its Move earlier or Move later actions to reorder.
@@ -73,4 +73,10 @@ Open Settings from the menu bar to adjust widget size and spacing. Changes apply
 
 In demo mode, open Settings → Extensions. Hide removes a widget from the panel while retaining consent. Disable withdraws consent and preserves any existing slot. Enable restores the widget. Removing the containing app in Finder uninstalls an actual extension. Demo samples are built in and require no uninstall.
 
-The samples illustrate three presentation states. Clock shows a sample value and a Settings action, Weather displays a stale value and Battery has no data. These values are fixtures.
+The samples illustrate three presentation states. Clock displays local time and offers a Settings action. Weather displays a stale fixture and Battery has no data.
+
+### Clock and pinned applications
+
+The demo clock follows local minute boundaries and updates on timezone, clock, locale and wake notifications. Hide or disable Clock to stop its timer. The separately signed Discovery prototype also aligns normal clock requests to minute boundaries. The production shell still requires a provider connection for extension content.
+
+Choose Pin Application… in the CoveDock menu, then select an app. Open its dock details and choose Open to launch it. CoveDock stores a bundle identifier in the current layout. macOS resolves the installed copy each time, so moving a registered application generally preserves the pin. Applications outside Launch Services registration can appear missing. Use Try Again after reinstalling, or Unpin to remove the shortcut without deleting the app.

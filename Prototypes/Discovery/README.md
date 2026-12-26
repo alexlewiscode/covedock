@@ -41,7 +41,7 @@ cat "$out/result"
 
 ## Live experiment · #8, #9 and #10
 
-Enable Clock in **Manage extensions…** and choose **Done**, then turn on **Show clock**. The host requests one timestamp every 60 seconds. **Test +1 hour** changes one reply. **Invalid sample** sends a negative timestamp. **Interrupt** invalidates the process handle. The host retains the last valid time with a stale indicator and reports unavailable. Turn Show clock off and on to reconnect.
+Enable Clock in **Manage extensions…** and choose **Done**, then turn on **Show clock**. The host requests a timestamp at startup, at local minute boundaries and when the system timezone changes. **Test +1 hour** changes one reply. **Invalid sample** sends a negative timestamp. **Interrupt** invalidates the process handle. The host retains the last valid time with a stale indicator and reports unavailable. Turn Show clock off and on to reconnect.
 
 The wire format consists of a Double Unix timestamp and an Int32 provider PID. The host rejects non-finite times, dates outside 1970–2099 and replies claiming the host PID. The PID is diagnostic data, not proof of identity. This prototype has no production trust policy. It accepts no commands beyond the three clock samples.
 

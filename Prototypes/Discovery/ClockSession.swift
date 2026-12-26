@@ -7,6 +7,7 @@ final class ClockSession {
     private let panel = LivePanel()
     private var process: AppExtensionProcess?
     private var connection: NSXPCConnection?
+    private var zoneChanges: Task<Void, Never>?
     private var timer: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var generation = 0
@@ -43,11 +44,20 @@ final class ClockSession {
             connection = link
             link.resume()
             request()
+            zoneChanges = Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: .NSSystemTimeZoneDidChange) {
+                    guard !Task.isCancelled, let self, token == self.generation else { return }
+                    self.request()
+                }
+            }
             timer = Task { [weak self] in
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: interval) } catch { return }
+                    let delay: Duration = interval == .seconds(60)
+                        ? .seconds(60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60))
+                        : interval
+                    do { try await Task.sleep(for: delay) } catch { return }
                     guard let self, token == self.generation else { return }
-                    if self.pending { self.lost(token); return }
+                    if self.pending { continue }
                     self.request()
                 }
             }
@@ -109,6 +119,8 @@ final class ClockSession {
         generation += 1
         deadline?.cancel()
         deadline = nil
+        zoneChanges?.cancel()
+        zoneChanges = nil
         timer?.cancel()
         timer = nil
         connection?.interruptionHandler = nil
