@@ -46,6 +46,7 @@ package final class WidgetInteraction {
 
 package struct DockSurface: View {
     private let widgets: [String: WidgetContent]
+    private let decorations: [String: Decoration]
     private let state: DockState
     private let mode: SurfaceMode
     private let appearance: Appearance
@@ -57,7 +58,7 @@ package struct DockSurface: View {
     private let onMove: (String, String) -> Void
     private let onDetails: (Bool) -> Void
 
-    package init(state: DockState, widgets: [String: WidgetContent] = [:], mode: SurfaceMode, vertical: Bool, appearance: Appearance,
+    package init(state: DockState, decorations: [String: Decoration] = [:], widgets: [String: WidgetContent] = [:], mode: SurfaceMode, vertical: Bool, appearance: Appearance,
                  interaction: WidgetInteraction, onMove: @escaping (String, String) -> Void, onDetails: @escaping (Bool) -> Void) {
         self.interaction = interaction
         self.onMove = onMove
@@ -66,6 +67,7 @@ package struct DockSurface: View {
         self.mode = mode
         self.vertical = vertical
         self.widgets = widgets
+        self.decorations = decorations
         self.state = state
     }
 
@@ -88,11 +90,24 @@ package struct DockSurface: View {
                 }
                 if state.enabledIDs.isEmpty {
                     segment {
-                        Text("No widgets enabled")
+                        Text("Add items from the CoveDock menu")
                             .foregroundStyle(contrast == .increased ? Color.primary : Color.secondary)
                     }
                 } else {
                     ForEach(state.enabledIDs, id: \.self) { id in
+                        if let decoration = decorations[id] {
+                            let length = appearance.size.height
+                            if decoration == .separator {
+                                Rectangle().fill(.secondary.opacity(0.55))
+                                    .frame(width: vertical ? length : 1, height: vertical ? 1 : length)
+                                    .accessibilityHidden(true)
+                            } else {
+                                Spacer(minLength: spacing)
+                                    .frame(idealWidth: vertical ? nil : length, maxWidth: vertical ? nil : length * 2,
+                                           idealHeight: vertical ? length : nil, maxHeight: vertical ? length * 2 : nil)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         widget(id)
                     }
                 }

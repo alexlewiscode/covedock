@@ -42,6 +42,7 @@ package struct Layout: Codable, Equatable, Sendable {
     package var autoHide: Bool
     package var pinnedApps: [String]?
     package var folderBookmark: Data?
+    package var decorations: [String: Decoration]?
     package var enabledProviders: Set<String>?
     package var widgetIDs: [String]
 
@@ -113,7 +114,18 @@ extension Layout {
     package mutating func unpin(_ identifier: String) {
         pinnedApps?.removeAll { $0 == identifier }
         let key = "app:" + identifier
+        decorations?[key] = nil
         enabledProviders?.remove(key)
         widgetIDs.removeAll { $0 == key }
+    }
+}
+
+package enum Decoration: String, Codable, CaseIterable, Sendable {
+    case separator, spacer
+}
+
+extension Layout {
+    package static func needsWelcome(in store: UserDefaults) -> Bool {
+        !store.bool(forKey: "welcome.completed") && store.data(forKey: "dock.layout") == nil
     }
 }

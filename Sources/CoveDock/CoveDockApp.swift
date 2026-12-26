@@ -104,6 +104,53 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private let testing = CommandLine.arguments.contains("--smoke-test")
     private let demo = CommandLine.arguments.contains("--demo-widgets")
     private var minuteDriver: MinuteDriver?
+    private func welcome() {
+        let alert = NSAlert()
+        alert.messageText = "Welcome to CoveDock"
+        alert.informativeText = """
+        Start empty or choose a first item. You can add or remove items later from the CoveDock menu bar icon.
+
+        Battery listens for power changes. Folder asks you to choose one folder for read-only access. Neither option enables launch at login.
+        """
+        alert.addButton(withTitle: "Skip")
+        alert.addButton(withTitle: "Add Battery")
+        alert.addButton(withTitle: "Choose Folder…")
+        NSApp.activate()
+        let choice = alert.runModal()
+        store.set(true, forKey: "welcome.completed")
+        switch choice {
+        case .alertSecondButtonReturn: toggleBattery()
+        case .alertThirdButtonReturn: selectFolder()
+        default: break
+        }
+    }
+
+    private func addDecorations(to menu: NSMenu) {
+        guard !panel.ids.isEmpty else { return }
+        let group = NSMenu()
+        for (index, id) in panel.ids.enumerated() {
+            let item = group.addItem(withTitle: "Before item \(index + 1)", action: nil, keyEquivalent: "")
+            let choices = NSMenu()
+            for option in [nil] + Decoration.allCases.map({ Optional($0) }) {
+                let entry = choices.addItem(withTitle: option?.rawValue.capitalized ?? "None",
+                                            action: #selector(decorate(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = id
+                entry.state = layout.decorations?[id] == option ? .on : .off
+                entry.identifier = option.map { NSUserInterfaceItemIdentifier($0.rawValue) }
+            }
+            item.submenu = choices
+        }
+        menu.addItem(withTitle: "Layout", action: nil, keyEquivalent: "").submenu = group
+    }
+
+    @objc private func decorate(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, panel.ids.contains(id) else { return }
+        if layout.decorations == nil { layout.decorations = [:] }
+        layout.decorations?[id] = sender.identifier.flatMap { Decoration(rawValue: $0.rawValue) }
+        applyPins()
+    }
+
     private var power: PowerMonitor?
     private var folderUnavailable = false
 
@@ -135,6 +182,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             switch action {
             case "Remove":
                 self.layout.folderBookmark = nil
+                self.layout.decorations?["Folder"] = nil
                 self.layout.setVisibility(.disabled, for: "Folder")
                 self.layout.widgetIDs.removeAll { $0 == "Folder" }
                 self.applyPins()
@@ -219,6 +267,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         menu.delegate = self
         status.menu = menu
         item = status
+        if !demo && Layout.needsWelcome(in: store) { welcome() }
         if layout.autoHide || CommandLine.arguments.contains("--auto-hide") { switchAutoHide() }
         show()
     }
@@ -253,6 +302,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             }
             menu.addItem(.separator())
         }
+        addDecorations(to: menu)
         _ = add("Choose Folder…", #selector(selectFolder))
         if !demo && !testing {
             _ = add(panel.ids.contains("Battery") ? "Remove Battery" : "Add Battery", #selector(toggleBattery))
@@ -382,7 +432,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         for id in layout.pinnedApps ?? [] where panel.ids.contains("app:" + id) {
             widgets["app:" + id] = pinnedContent(id)
         }
-        return DockSurface(state: snapshot, widgets: widgets, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
+        return DockSurface(state: snapshot, decorations: layout.decorations ?? [:], widgets: widgets, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
             interaction: panel.interaction, onMove: { [weak self] source, target in
                 self?.reorder(source, target)
             }, onDetails: { [weak self] open in
@@ -623,6 +673,21 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         place(.bottom)
         precondition(panel.frame.size == baseline && panel.ids == examples)
         print("PASS: appearance resize and reset")
+        for side in [DockEdge.bottom, .left] {
+            layout.decorations = nil
+            place(side)
+            let plain = panel.frame.size
+            layout.decorations = ["Weather": .separator, "Battery": .spacer]
+            place(side)
+            let decorated = panel.frame.size
+            precondition(side.vertical ? decorated.height > plain.height : decorated.width > plain.width)
+            layout.appearance.size = .extraLarge
+            place(side)
+            precondition(panel.ids == examples && power == nil && minuteDriver == nil)
+            precondition(panel.screen?.visibleFrame.contains(panel.frame) == true)
+            layout.appearance = Appearance()
+        }
+        print("PASS: host decorations on both axes with unchanged widget list")
         for mode in SurfaceMode.allCases {
             layout.mode = mode
             for side in [DockEdge.bottom, .left] {

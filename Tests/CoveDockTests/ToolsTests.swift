@@ -18,3 +18,21 @@ import Testing
     }
     #expect(!opened)
 }
+
+@Test func welcomeSkipAndDecorations() throws {
+    let name = UUID().uuidString
+    let store = try #require(UserDefaults(suiteName: name))
+    defer { store.removePersistentDomain(forName: name) }
+    #expect(Layout.needsWelcome(in: store))
+    store.set(true, forKey: "welcome.completed")
+    #expect(!Layout.needsWelcome(in: store))
+    var layout = Layout.load(from: store)
+    #expect(layout.widgetIDs.isEmpty)
+    #expect(layout.enabledProviders == nil)
+    store.removeObject(forKey: "welcome.completed")
+    layout.decorations = ["Battery": .separator, "Folder": .spacer]
+    layout.save(to: store)
+    #expect(!Layout.needsWelcome(in: store))
+    #expect(Layout.load(from: store) == layout)
+    #expect(layout.enabledProviders == nil)
+}
