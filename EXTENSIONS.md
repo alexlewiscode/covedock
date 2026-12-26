@@ -66,3 +66,9 @@ The anonymous listener tests exercise this path locally. The signed clock protot
 Create one ProviderSession per eligible provider and share it across placement IDs. Supply a refresh closure that requests a validated snapshot, a publication callback and an idempotent disconnect callback. Releasing one visible placement keeps the others running. Losing the last visible placement cancels the request and timer and releases the connection. Global disable is terminal. A subsequent opt-in requires a new session.
 
 Events are the default. Call changed() for provider changes. The session observes workspace sleep and wake, releases work before sleep and reconciles visible demand once on wake. An optional interval uses one timer per provider with a one-second minimum. The next deadline starts from completion, so missed ticks do not accumulate. Changes during a request produce at most one follow-up. Late results from cancelled generations are discarded. The demo has no live providers. Disabled sessions unregister their workspace observers.
+
+## Recovery and permissions
+
+Call interrupted() for a lost live transport. Transport errors and timeouts allow three retries after 1, 2 and 4 seconds. Provider events cannot bypass the deadline. After exhaustion or invalid data, wait for an explicit retry. Display lastSnapshot as stale whenever unavailable is true. Disabling clears retained data. A disconnect callback must be idempotent and clear old transport handlers.
+
+Create one IntegrationPermission per integration. Display the owner and purpose before invoking requestFromUser from an explicit user action. Reconcile system state on return from Settings and on access changes. Denial and revocation suppress repeat requests. The stop callback must disable the affected session. A later grant requires a fresh session. The model stores no credentials and performs no system requests on its own.

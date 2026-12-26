@@ -134,3 +134,60 @@ private func settle(_ condition: () -> Bool) async throws {
     await Task.yield()
     #expect(requests == 2 && stops == 2)
 }
+
+@MainActor
+@Test func boundedRecoveryAndManualRetry() async throws {
+    let clock = ManualTime()
+    var calls = 0
+    let snapshot = try JSONDecoder().decode(Snapshot.self, from: Data("""
+    {"version":{"major":1,"minor":0},"providerID":"clock","title":"Time",
+     "value":"12:30","generatedAt":1,"expiresAt":4102444800}
+    """.utf8))
+    let session = ProviderSession(now: { clock.now }, sleep: clock.sleep, refresh: {
+        calls += 1
+        if calls == 1 || calls == 5 { return snapshot }
+        throw SnapshotRequest.Failure.transport
+    }, publish: { _ in }, disconnect: {})
+    session.update(UUID(), visible: true)
+    try await settle { session.lastSnapshot == snapshot }
+    session.interrupted()
+    for seconds in [1, 2, 4] {
+        try await settle { clock.resume != nil }
+        #expect(clock.deadline == clock.now + .seconds(seconds))
+        #expect(session.unavailable && session.lastSnapshot == snapshot)
+        session.changed()
+        clock.advance(.seconds(seconds))
+    }
+    try await settle { session.requiresManualRetry }
+    session.changed()
+    #expect(calls == 4 && clock.resume == nil)
+    session.retry()
+    try await settle { !session.unavailable }
+    #expect(calls == 5)
+    session.interrupted()
+    try await settle { clock.resume != nil }
+    session.disable()
+    clock.advance(.seconds(10))
+    await Task.yield()
+    #expect(calls == 5 && session.lastSnapshot == nil)
+}
+
+@MainActor
+@Test func permissionDenialAndRevocationStayLocal() async {
+    var prompts = 0
+    var stops = 0
+    let first = IntegrationPermission(owner: "Clock", purpose: "Read time") { stops += 1 }
+    let second = IntegrationPermission(owner: "Other", purpose: "Show status") {
+        Issue.record("Unrelated integration stopped")
+    }
+    second.reconcile(granted: true)
+    for _ in 0..<4 {
+        await first.requestFromUser { prompts += 1; return false }
+    }
+    #expect(prompts == 1 && first.status == .denied)
+    first.reconcile(granted: true)
+    first.reconcile(granted: false)
+    await first.requestFromUser { prompts += 1; return true }
+    #expect(first.status == .revoked && stops == 2 && prompts == 1)
+    #expect(second.status == .granted)
+}

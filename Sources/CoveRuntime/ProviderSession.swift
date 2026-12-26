@@ -18,6 +18,12 @@ package final class ProviderSession: NSObject {
     private var timer: Task<Void, Never>?
     private var generation = 0
     private var pending = false
+    private var failures = 0
+    private var retryAt: Instant?
+    package private(set) var lastSnapshot: Snapshot?
+    package private(set) var unavailable = false
+    package var requiresManualRetry: Bool { unavailable && retryAt == nil && work == nil && !disabled }
+
     private var sleeping = false
     private var disabled = false
     private var visible: Bool { consumers.values.contains(true) }
@@ -76,6 +82,8 @@ package final class ProviderSession: NSObject {
         disabled = true
         center.removeObserver(self)
         consumers.removeAll()
+        lastSnapshot = nil
+        retryAt = nil
         stop()
     }
 
@@ -89,30 +97,83 @@ package final class ProviderSession: NSObject {
         disconnect()
     }
 
+    package func interrupted() {
+        guard !disabled, visible, !sleeping, !unavailable else { return }
+        generation += 1
+        work?.cancel()
+        work = nil
+        timer?.cancel()
+        timer = nil
+        failed(SnapshotRequest.Failure.transport)
+    }
+
+    package func retry() {
+        guard !disabled, visible, !sleeping, unavailable, work == nil else { return }
+        failures = 0
+        retryAt = now()
+        changed()
+    }
+
+    private func schedule(_ deadline: Instant) {
+        timer = Task { [weak self, sleep] in
+            do { try await sleep(deadline) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.changed()
+        }
+    }
+
+    private func failed(_ error: Error) {
+        pending = false
+        unavailable = true
+        failures += 1
+        let cause = error as? SnapshotRequest.Failure
+        if cause == .disabled { disable(); return }
+        let transient = cause == .transport || cause == .timeout
+        retryAt = transient && failures <= 3 ? now() + .seconds(1 << (failures - 1)) : nil
+        if let retryAt { schedule(retryAt) }
+        disconnect()
+    }
+
     /// Call on provider events or wake. Collapse overlapping changes into one follow-up.
     package func changed() {
         guard !sleeping, !disabled, visible else { return }
+        if unavailable {
+            guard let retryAt else { return }
+            if retryAt > now() {
+                if timer == nil { schedule(retryAt) }
+                return
+            }
+        }
         timer?.cancel()
         timer = nil
         guard work == nil else { pending = true; return }
         let token = generation
         work = Task { [weak self, refresh] in
             guard !Task.isCancelled else { return }
-            let value = try? await refresh()
+            let value: Snapshot?
+            do { value = try await refresh() }
+            catch is CancellationError { value = nil }
+            catch {
+                guard let self, token == self.generation, !Task.isCancelled else { return }
+                self.work = nil
+                self.failed(error)
+                return
+            }
             guard let self, token == self.generation, !Task.isCancelled else { return }
-            if let value { self.publish(value) }
+            if let value {
+                self.failures = 0
+                self.unavailable = false
+                self.retryAt = nil
+                self.lastSnapshot = value
+                self.publish(value)
+            }
             guard token == self.generation else { return }
             self.work = nil
             if self.pending {
                 self.pending = false
                 self.changed()
             } else if let interval = self.interval {
-                let deadline = self.now() + interval
-                self.timer = Task { [weak self, sleep = self.sleep] in
-                    do { try await sleep(deadline) } catch { return }
-                    guard !Task.isCancelled else { return }
-                    self?.changed()
-                }
+                self.schedule(self.now() + interval)
             }
         }
     }
