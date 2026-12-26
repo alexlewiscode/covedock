@@ -20,6 +20,10 @@ private final class FixtureService: NSObject, NSXPCListenerDelegate, SnapshotWir
         return true
     }
 
+    func perform(_ action: String, reply: @escaping @Sendable (Bool) -> Void) {
+        reply(action == "open")
+    }
+
     func snapshot(reply: @escaping @Sendable (Data) -> Void) {
         Task { [delay, payload] in
             try await Task.sleep(for: delay)
@@ -103,4 +107,30 @@ private func message(id: String = "example.clock", action: String = "open", expi
         }
         layout.enabledProviders = [id.bundleIdentifier]
     }
+}
+
+@MainActor
+@Test func sessionRoutesOnlyCurrentActions() async throws {
+    let listener = NSXPCListener.anonymous()
+    let service = FixtureService(message(), delay: .zero)
+    listener.delegate = service
+    listener.resume()
+    defer { listener.invalidate(); withExtendedLifetime(service) {} }
+    var replies: [Bool] = []
+    let channel = ActionChannel(connect: { NSXPCConnection(listenerEndpoint: listener.endpoint) },
+                                completion: { replies.append($0) })
+    let session = ProviderSession(refresh: { try await request(message()) },
+                                  publish: { _ in }, channel: channel, disconnect: {})
+    let id = ProviderID("example.clock")
+    session.update(UUID(), visible: true)
+    let end = ContinuousClock.now + .seconds(4)
+    while session.lastSnapshot == nil && ContinuousClock.now < end { await Task.yield() }
+    let widget = session.content(for: id)
+    #expect(!widget.perform("unknown"))
+    #expect(widget.perform("open"))
+    #expect(!widget.perform("open"))
+    while replies.isEmpty && ContinuousClock.now < end { await Task.yield() }
+    #expect(replies == [true])
+    session.disable()
+    #expect(!widget.perform("open"))
 }

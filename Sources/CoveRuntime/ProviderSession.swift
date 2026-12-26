@@ -13,6 +13,7 @@ package final class ProviderSession: NSObject {
     private let sleep: (Instant) async throws -> Void
     private let refresh: () async throws -> Snapshot
     private let publish: (Snapshot) -> Void
+    private let channel: ActionChannel?
     private let dispatch: (String) -> Bool
     private let disconnect: () -> Void
     private var consumers: [UUID: Bool] = [:]
@@ -36,6 +37,7 @@ package final class ProviderSession: NSObject {
                  sleep: @escaping (Instant) async throws -> Void = { try await Task.sleep(until: $0) },
                  refresh: @escaping () async throws -> Snapshot,
                  publish: @escaping (Snapshot) -> Void,
+                 channel: ActionChannel? = nil,
                  dispatch: @escaping (String) -> Bool = { _ in false },
                  disconnect: @escaping () -> Void) {
         self.center = center
@@ -44,6 +46,7 @@ package final class ProviderSession: NSObject {
         self.sleep = sleep
         self.refresh = refresh
         self.publish = publish
+        self.channel = channel
         self.dispatch = dispatch
         self.disconnect = disconnect
         super.init()
@@ -92,6 +95,7 @@ package final class ProviderSession: NSObject {
     }
 
     private func stop() {
+        channel?.cancel()
         generation += 1
         pending = false
         timer?.cancel()
@@ -103,6 +107,7 @@ package final class ProviderSession: NSObject {
 
     package func interrupted() {
         guard !disabled, visible, !sleeping, !unavailable else { return }
+        channel?.cancel()
         generation += 1
         work?.cancel()
         work = nil
@@ -127,6 +132,7 @@ package final class ProviderSession: NSObject {
     }
 
     private func failed(_ error: Error) {
+        channel?.cancel()
         generation += 1
         pending = false
         unavailable = true
@@ -186,6 +192,7 @@ package final class ProviderSession: NSObject {
     isolated deinit {
         work?.cancel()
         timer?.cancel()
+        channel?.cancel()
         if visible { disconnect() }
     }
 }
@@ -202,7 +209,7 @@ extension ProviderSession {
             guard let self, self.generation == token, self.visible, !self.disabled,
                   !self.sleeping, !self.unavailable, self.lastSnapshot == snapshot,
                   snapshot.isFresh(at: Int64(Date().timeIntervalSince1970)) else { return false }
-            return self.dispatch(action)
+            return self.channel?.send(action) ?? self.dispatch(action)
         }
     }
 }
