@@ -62,3 +62,5 @@ After building, quit the normal host and run `open .build/CoveDock.app --args --
 - Choose **Focus CoveDock** from the menu bar. Use Tab or Shift-Tab to select a label and Option with an arrow key to move it earlier or later. Plain arrow keys still change the panel edge.
 - Switch between Unified and Islands and relaunch the demo to check the saved order. Hidden providers retain their saved slots.
 - With auto-hide enabled, pause at the edge to reveal the panel. Reduce Motion makes hover and reveal feedback immediate after the dwell delay.
+
+In demo mode, use the menu bar’s Add and Remove commands to change the samples. Removing all samples keeps the demo empty across relaunches. Choose Focus CoveDock, then Tab or Shift-Tab to select a widget. Return or Space opens its details. Click outside or press Escape to dismiss. With VoiceOver, use the widget’s default action to expand and its Move earlier or Move later actions to reorder.
