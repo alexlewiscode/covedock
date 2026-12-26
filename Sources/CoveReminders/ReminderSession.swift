@@ -28,7 +28,14 @@ final class LocalReminders: ReminderSource {
         let calendars = store.calendars(for: .reminder).filter { lists.contains($0.calendarIdentifier) }
         guard !calendars.isEmpty else { receive([]); return }
         let query = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
-        token = store.fetchReminders(matching: query) { reminders in
+        token = store.fetchReminders(matching: query, completion: Self.handler(for: lists, receive: receive))
+    }
+
+    // EventKit owns the callback queue. Only send immutable rows to the main actor.
+    nonisolated static func handler(
+        for lists: Set<String>, receive: @escaping @MainActor @Sendable ([ReminderRow]) -> Void
+    ) -> @Sendable ([EKReminder]?) -> Void {
+        { @Sendable reminders in
             let rows = (reminders ?? []).compactMap { item -> ReminderRow? in
                 guard let list = item.calendar?.calendarIdentifier, lists.contains(list) else { return nil }
                 return ReminderRow(id: item.calendarItemIdentifier, list: list, title: item.title ?? "Untitled")

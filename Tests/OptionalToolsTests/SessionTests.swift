@@ -96,3 +96,14 @@ private actor Calls {
     #expect(session.forecast == nil)
     #expect(store.data(forKey: "forecast.tokyo") == nil)
 }
+
+@Test @MainActor func backgroundReminderDelivery() async {
+    await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
+        let handler = LocalReminders.handler(for: ["selected"]) { rows in
+            MainActor.assertIsolated()
+            #expect(rows.isEmpty)
+            finished.resume()
+        }
+        DispatchQueue.global().async { handler([]) }
+    }
+}
