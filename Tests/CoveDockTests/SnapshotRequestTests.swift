@@ -28,7 +28,7 @@ private final class FixtureService: NSObject, NSXPCListenerDelegate, SnapshotWir
     }
 }
 
-private func request(_ data: Data, delay: Duration = .zero,
+@MainActor private func request(_ data: Data, delay: Duration = .zero,
                      timeout: Duration = .seconds(2)) async throws -> Snapshot {
     let listener = NSXPCListener.anonymous()
     let service = FixtureService(data, delay: delay)

@@ -6,6 +6,7 @@ extension ProviderCatalog {
     /// Only create the dedicated connection after resolving current eligibility.
     package func snapshot(for provider: ProviderID, layout: Layout, allowedActions: Set<String>,
                           timeout: Duration = .seconds(2),
+                          isolation: isolated (any Actor)? = #isolation,
                           connect: () throws -> NSXPCConnection) async throws -> Snapshot {
         try Task.checkCancellation()
         let current = state(placement: layout.widgetIDs, enabled: layout.enabledProviders ?? [])
