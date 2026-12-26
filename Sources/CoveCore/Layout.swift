@@ -40,6 +40,7 @@ package struct Layout: Codable, Equatable, Sendable {
     }
     package var edge: DockEdge
     package var autoHide: Bool
+    package var pinnedApps: [String]?
     package var enabledProviders: Set<String>?
     package var widgetIDs: [String]
 
@@ -98,5 +99,20 @@ extension Layout {
         enabledProviders?.insert(id)
         if value == .hidden { widgetIDs.removeAll { $0 == id } }
         else if !widgetIDs.contains(id) { widgetIDs.append(id) }
+    }
+}
+
+extension Layout {
+    package mutating func pin(_ identifier: String) {
+        if pinnedApps == nil { pinnedApps = [] }
+        if pinnedApps?.contains(identifier) == false { pinnedApps?.append(identifier) }
+        setVisibility(.visible, for: "app:" + identifier)
+    }
+
+    package mutating func unpin(_ identifier: String) {
+        pinnedApps?.removeAll { $0 == identifier }
+        let key = "app:" + identifier
+        enabledProviders?.remove(key)
+        widgetIDs.removeAll { $0 == key }
     }
 }

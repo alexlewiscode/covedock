@@ -91,3 +91,17 @@ import Testing
     #expect(restored.visibility(of: "Clock") == .hidden)
     #expect(restored.widgetIDs == ["Battery"])
 }
+
+@Test func pinsKeepOrderWithoutDuplicates() throws {
+    var layout = Layout()
+    layout.pin("example.first")
+    layout.pin("example.second")
+    layout.pin("example.first")
+    #expect(layout.widgetIDs == ["app:example.first", "app:example.second"])
+    let data = try JSONEncoder().encode(layout)
+    var restored = try JSONDecoder().decode(Layout.self, from: data)
+    restored.unpin("example.first")
+    #expect(restored.pinnedApps == ["example.second"])
+    #expect(restored.widgetIDs == ["app:example.second"])
+    #expect(restored.enabledProviders == ["app:example.second"])
+}
