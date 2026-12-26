@@ -19,7 +19,7 @@ open .build/CoveDock.app
 
 The smoke test cycles the floating panel through all four edges in a graphical login session, checks keyboard entry and dismissal, then exits. Run it with the macOS Dock visible and again with automatic hiding enabled and the Dock tucked away. The panel should stay 12 points inside the visible frame on each edge.
 
-Opening the app shows a floating panel at the bottom. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Edge selection and auto-hide are saved across launches. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
+Opening the app shows a floating panel at the bottom. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Choose **Unified** for one continuous surface or **Islands** for separate groups. Both use the same widget order. Grouping, edge selection and auto-hide are saved across launches. Existing layouts default to Unified. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
 
 This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
 

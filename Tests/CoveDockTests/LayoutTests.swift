@@ -15,3 +15,24 @@ import Testing
         #expect(Layout.load(from: store) == Layout())
     }
 }
+
+@Test func groupingPreservesExistingLayouts() throws {
+    let name = "CoveDockTests." + UUID().uuidString
+    let store = try #require(UserDefaults(suiteName: name))
+    defer { store.removePersistentDomain(forName: name) }
+    let old = #"{"version":1,"edge":"right","autoHide":true,"widgetIDs":["z","a"]}"#
+    store.set(Data(old.utf8), forKey: "dock.layout")
+    var layout = Layout.load(from: store)
+    #expect(layout.mode == .unified)
+    #expect(layout.edge == .right && layout.autoHide)
+    for mode in [SurfaceMode.islands, .unified] {
+        for edge in DockEdge.allCases {
+            layout.mode = mode
+            layout.edge = edge
+            layout.save(to: store)
+            let restored = Layout.load(from: store)
+            #expect(restored.mode == mode && restored.edge == edge)
+            #expect(restored.widgetIDs == ["z", "a"])
+        }
+    }
+}
