@@ -1,10 +1,12 @@
+import AppKit
 import CoveDockKit
 import Foundation
 
 /// One session per provider. A nil interval means event-only delivery.
 @MainActor
-package final class ProviderSession {
+package final class ProviderSession: NSObject {
     package typealias Instant = ContinuousClock.Instant
+    private let center: NotificationCenter
     private let interval: Duration?
     private let now: () -> Instant
     private let sleep: (Instant) async throws -> Void
@@ -16,21 +18,39 @@ package final class ProviderSession {
     private var timer: Task<Void, Never>?
     private var generation = 0
     private var pending = false
+    private var sleeping = false
     private var disabled = false
     private var visible: Bool { consumers.values.contains(true) }
 
     package init(interval: Duration? = nil,
+                 center: NotificationCenter = NSWorkspace.shared.notificationCenter,
                  now: @escaping () -> Instant = { .now },
                  sleep: @escaping (Instant) async throws -> Void = { try await Task.sleep(until: $0) },
                  refresh: @escaping () async throws -> Snapshot,
                  publish: @escaping (Snapshot) -> Void,
                  disconnect: @escaping () -> Void) {
+        self.center = center
         self.interval = interval.map { max(.seconds(1), $0) }
         self.now = now
         self.sleep = sleep
         self.refresh = refresh
         self.publish = publish
         self.disconnect = disconnect
+        super.init()
+        center.addObserver(self, selector: #selector(suspendSession), name: NSWorkspace.willSleepNotification, object: nil)
+        center.addObserver(self, selector: #selector(resumeSession), name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    @objc private func suspendSession() {
+        guard !sleeping, !disabled else { return }
+        sleeping = true
+        if visible { stop() }
+    }
+
+    @objc private func resumeSession() {
+        guard sleeping else { return }
+        sleeping = false
+        changed()
     }
 
     package func update(_ id: UUID, visible: Bool) {
@@ -54,6 +74,7 @@ package final class ProviderSession {
     package func disable() {
         guard !disabled else { return }
         disabled = true
+        center.removeObserver(self)
         consumers.removeAll()
         stop()
     }
@@ -70,7 +91,7 @@ package final class ProviderSession {
 
     /// Call on provider events or wake. Collapse overlapping changes into one follow-up.
     package func changed() {
-        guard !disabled, visible else { return }
+        guard !sleeping, !disabled, visible else { return }
         timer?.cancel()
         timer = nil
         guard work == nil else { pending = true; return }

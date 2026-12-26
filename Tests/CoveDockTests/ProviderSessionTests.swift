@@ -1,3 +1,4 @@
+import AppKit
 import CoveDockKit
 import CoveRuntime
 import Foundation
@@ -108,4 +109,28 @@ private func settle(_ condition: () -> Bool) async throws {
     clock.advance(.seconds(1))
     try await settle { completions == 2 }
     #expect(publications == 1 && calls == 2)
+}
+
+@MainActor
+@Test func workspaceWakeReconcilesOnce() async throws {
+    let center = NotificationCenter()
+    var requests = 0
+    var stops = 0
+    let session = ProviderSession(center: center, refresh: {
+        requests += 1
+        throw CancellationError()
+    }, publish: { _ in }, disconnect: { stops += 1 })
+    session.update(UUID(), visible: true)
+    try await settle { requests == 1 }
+    center.post(name: NSWorkspace.willSleepNotification, object: nil)
+    session.changed()
+    #expect(stops == 1)
+    center.post(name: NSWorkspace.didWakeNotification, object: nil)
+    center.post(name: NSWorkspace.didWakeNotification, object: nil)
+    try await settle { requests == 2 }
+    session.disable()
+    center.post(name: NSWorkspace.willSleepNotification, object: nil)
+    center.post(name: NSWorkspace.didWakeNotification, object: nil)
+    await Task.yield()
+    #expect(requests == 2 && stops == 2)
 }
