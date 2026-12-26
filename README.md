@@ -6,6 +6,8 @@ An open-source, modular dock for macOS. Built with Swift and SwiftUI, featuring 
 
 CoveDock will sit alongside the macOS Dock. Choose the widgets you need, arrange them on a glass surface and turn them off when you’re done. Disabled providers should stop scheduled work, monitoring and network activity.
 
+See the [distribution rehearsal](Documentation/Distribution.md) for signing, notarisation and clean-install checks.
+
 ## Build from source
 
 Use macOS 26 or later with Xcode 26 and Swift 6.2 or newer. From the repository root, run
