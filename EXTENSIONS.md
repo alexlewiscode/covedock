@@ -60,3 +60,9 @@ The host persists enabled provider IDs separately from placement. Missing consen
 The runtime checks eligibility before asking the caller for a dedicated, unresumed connection to the verified provider. The caller owns endpoint authentication and must cancel outstanding work when eligibility changes. The request owns connection invalidation. The only reply type is Data. Current provisional limits are 64 KiB before JSON decoding, 16 provider-scoped action IDs from a host allowlist and a two-second response deadline. The byte check occurs after Foundation delivers Data, so it cannot bound transport allocation.
 
 The anonymous listener tests exercise this path locally. The signed clock prototype still uses its fixed-width wire format. Production discovery and connection lifecycle integration remain outstanding.
+
+## Session ownership and demand
+
+Create one ProviderSession per eligible provider and share it across placement IDs. Supply a refresh closure that requests a validated snapshot, a publication callback and an idempotent disconnect callback. Releasing one visible placement keeps the others running. Losing the last visible placement cancels the request and timer and releases the connection. Global disable is terminal. A subsequent opt-in requires a new session.
+
+Events are the default. Call changed() for provider changes. The session observes workspace sleep and wake, releases work before sleep and reconciles visible demand once on wake. An optional interval uses one timer per provider with a one-second minimum. The next deadline starts from completion, so missed ticks do not accumulate. Changes during a request produce at most one follow-up. Late results from cancelled generations are discarded. The demo has no live providers. Disabled sessions unregister their workspace observers.

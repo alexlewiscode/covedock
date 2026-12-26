@@ -26,11 +26,14 @@ struct DiscoveryHost: App {
     @State private var session = ClockSession()
     @State private var activeID: String?
     @State private var retry = 0
+    @State private var refreshed: [AppExtensionIdentity]?
+    @State private var browserRevision = 0
     @State private var managing = false
     @State private var failure: String?
     @AppStorage("showClock") private var enabled = false
 
     private var clocks: [AppExtensionIdentity] {
+        if let refreshed { return refreshed }
         return monitor?.identities.filter { $0.bundleIdentifier == "dev.covedock.prototype.clock.extension" } ?? []
     }
 
@@ -119,6 +122,26 @@ struct DiscoveryHost: App {
                 } else {
                     activeID = nil
                     session.stop()
+                }
+            }
+            // A retained Monitor can still list a revoked identity after Done.
+            .onChange(of: managing) { _, open in
+                if !open { failure = nil; browserRevision += 1 }
+            }
+            .task(id: browserRevision) {
+                guard browserRevision > 0 else { return }
+                do {
+                    let updates = try AppExtensionIdentity.matching(appExtensionPointIDs: AppExtensionPoint.widget.id)
+                    for await identities in updates {
+                        guard !Task.isCancelled else { return }
+                        refreshed = identities.filter { $0.bundleIdentifier == "dev.covedock.prototype.clock.extension" }
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    refreshed = []
+                    enabled = false
+                    session.stop()
+                    failure = "Discovery failed: \(error)"
                 }
             }
             .onChange(of: provider?.id) { previous, current in

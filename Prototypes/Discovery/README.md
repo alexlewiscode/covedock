@@ -79,3 +79,5 @@ Use a disposable build. Quit other copies. Enable Clock under **Manage extension
 5. In interactive use, select **Show clock** after removal clears the preference. If the switch stayed on and the clock is unavailable, choose **Reconnect clock**. Return both switches to their original states after testing.
 
 The monitor still drives ongoing discovery. Each activation takes one independent snapshot via `AppExtensionIdentity.matching` because even a new monitor returned the previous registration in testing. This call produces a macOS 26 deprecation warning. The [lifecycle decision](../../Documentation/Decisions/001-extension-lifecycle.md) tracks the release risk.
+
+After closing Manage extensions, the prototype listens for independent identity updates. On the signed test build a retained Monitor could show Clock after revocation. Verify that enabling Clock alone leaves Show clock off, then start it and revoke Clock. Expect No enabled providers and a disabled Show clock in the same window. This uses the deprecated matching API already used for replacement detection. Treat it as prototype evidence pending a supported replacement.
