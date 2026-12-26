@@ -34,3 +34,21 @@ The first prototype should be a clock extension. Use it to validate discovery, e
 4. Restart CoveDock and confirm that the disabled preference survives. Remove the containing app and check that stale entries disappear.
 
 Removing a placement only removes that view. Disabling a provider stops work for all its placements. Bundled providers remain on disk until the host is removed.
+
+## Draft snapshot format
+
+The package-internal JSON contract uses a version object with integer major and minor fields. Readers accept major 1 and nonnegative minor versions. Minor revisions may add optional fields. Readers ignore unknown fields and reject other major versions.
+
+```json
+{
+  "version": {"major": 1, "minor": 1},
+  "providerID": "dev.example.clock",
+  "title": "Clock",
+  "value": "12:30",
+  "generatedAt": 1800000000,
+  "expiresAt": 1800000060,
+  "actionIDs": ["open"]
+}
+```
+
+The provider bundle identifier and both display strings must contain non-whitespace text. Times are integer Unix seconds. Freshness includes the generation instant and excludes expiry. Version 1.0 may omit the action list, which defaults to empty. Action IDs are unique, nonblank, provider-scoped tokens. The host must verify identity against the connection and enforce payload limits before accepting data over XPC. This draft only implements the format and freshness rules.

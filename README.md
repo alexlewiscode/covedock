@@ -64,3 +64,7 @@ After building, quit the normal host and run `open .build/CoveDock.app --args --
 - With auto-hide enabled, pause at the edge to reveal the panel. Reduce Motion makes hover and reveal feedback immediate after the dwell delay.
 
 In demo mode, use the menu bar’s Add and Remove commands to change the samples. Removing all samples keeps the demo empty across relaunches. Choose Focus CoveDock, then Tab or Shift-Tab to select a widget. Return or Space opens its details. Click outside or press Escape to dismiss. With VoiceOver, use the widget’s default action to expand and its Move earlier or Move later actions to reorder.
+
+### Appearance
+
+Open Settings from the menu bar to adjust widget size and spacing. Changes apply immediately. Reset Appearance restores standard widget size and 10-point spacing while keeping the layout mode, edge, auto-hide and widget list. Use the demo to preview size changes when no providers are installed.

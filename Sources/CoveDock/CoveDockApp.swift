@@ -229,7 +229,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private func surface() -> DockSurface {
         let snapshot = state
         panel.ids = snapshot.enabledIDs
-        return DockSurface(state: snapshot, mode: layout.mode, vertical: edge.vertical,
+        return DockSurface(state: snapshot, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
             interaction: panel.interaction, onMove: { [weak self] source, target in
                 self?.reorder(source, target)
             }, onDetails: { [weak self] open in
@@ -287,7 +287,14 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: LoginSettings()))
+            let settings = LoginSettings(appearance: layout.appearance) { [weak self] value in
+                guard let self else { return }
+                self.layout.appearance = value
+                if !self.testing { self.layout.save(to: self.store) }
+                self.place(self.edge)
+                self.show()
+            }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: settings))
             window.title = "CoveDock Settings"
             window.isReleasedWhenClosed = false
             window.center()
@@ -451,6 +458,16 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         precondition(panel.ids.isEmpty)
         print("PASS: sample add, keyboard expansion, dismissal and removal")
         layout.widgetIDs = examples
+        place(.bottom)
+        let baseline = panel.frame.size
+        layout.appearance.size = .extraLarge
+        layout.appearance.spacing = .roomy
+        place(.bottom)
+        precondition(panel.frame.height > baseline.height && panel.frame.width > baseline.width)
+        layout.appearance = Appearance()
+        place(.bottom)
+        precondition(panel.frame.size == baseline && panel.ids == examples)
+        print("PASS: appearance resize and reset")
         for mode in SurfaceMode.allCases {
             layout.mode = mode
             for side in [DockEdge.bottom, .left] {

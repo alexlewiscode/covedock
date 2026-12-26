@@ -47,6 +47,7 @@ package final class WidgetInteraction {
 package struct DockSurface: View {
     private let state: DockState
     private let mode: SurfaceMode
+    private let appearance: Appearance
     private let vertical: Bool
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var details = false
@@ -55,11 +56,12 @@ package struct DockSurface: View {
     private let onMove: (String, String) -> Void
     private let onDetails: (Bool) -> Void
 
-    package init(state: DockState, mode: SurfaceMode, vertical: Bool,
+    package init(state: DockState, mode: SurfaceMode, vertical: Bool, appearance: Appearance,
                  interaction: WidgetInteraction, onMove: @escaping (String, String) -> Void, onDetails: @escaping (Bool) -> Void) {
         self.interaction = interaction
         self.onMove = onMove
         self.onDetails = onDetails
+        self.appearance = appearance
         self.mode = mode
         self.vertical = vertical
         self.state = state
@@ -74,7 +76,8 @@ package struct DockSurface: View {
     }
 
     package var body: some View {
-        let stack = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        let spacing = CGFloat(appearance.spacing.rawValue)
+        let stack = vertical ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
         GlassEffectContainer(spacing: 4) {
             stack {
                 segment {
@@ -130,7 +133,7 @@ package struct DockSurface: View {
         let active = interaction.hovered == id || interaction.source == id
         return segment {
             Text(id).lineLimit(1).truncationMode(.middle)
-                .frame(minWidth: 64, maxWidth: 168).help(id).accessibilityLabel(id)
+                .frame(minWidth: appearance.size.height + 20, maxWidth: 168, minHeight: appearance.size.height).help(id).accessibilityLabel(id)
         }
         .contentShape(Rectangle())
         .overlay {
