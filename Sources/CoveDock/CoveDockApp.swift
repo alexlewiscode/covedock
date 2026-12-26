@@ -109,7 +109,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var layout = Layout()
     private var settingsWindow: NSWindow?
     private var state: DockState {
-        ProviderCatalog(installed: (demo || testing) ? examples.map { .init($0) } : []).state(enabled: layout.widgetIDs.map { .init($0) })
+        let catalog = ProviderCatalog(installed: (demo || testing) ? examples.map { .init($0) } : [])
+        return catalog.state(placement: layout.widgetIDs, enabled: layout.enabledProviders ?? [])
     }
     private let panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
@@ -146,6 +147,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             layout = Layout.load(from: store)
             if demo && store.data(forKey: "dock.layout") == nil { layout.widgetIDs = examples }
         }
+        // Legacy samples were enabled by placement. Never infer consent for real providers.
+        if demo && layout.enabledProviders == nil { layout.enabledProviders = Set(layout.widgetIDs) }
         place(layout.edge)
         if testing {
             Task { await smokeTest() }
@@ -199,10 +202,13 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     @objc private func toggleWidget(_ sender: NSMenuItem) {
         guard demo || testing, let id = sender.representedObject as? String,
               examples.contains(id) else { return }
-        if layout.widgetIDs.contains(id) {
+        if layout.enabledProviders == nil { layout.enabledProviders = [] }
+        if layout.enabledProviders?.contains(id) == true {
+            layout.enabledProviders?.remove(id)
             layout.widgetIDs.removeAll { $0 == id }
         } else {
-            layout.widgetIDs.append(id)
+            layout.enabledProviders?.insert(id)
+            if !layout.widgetIDs.contains(id) { layout.widgetIDs.append(id) }
         }
         if !testing { layout.save(to: store) }
         place(edge)
@@ -458,6 +464,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         precondition(panel.ids.isEmpty)
         print("PASS: sample add, keyboard expansion, dismissal and removal")
         layout.widgetIDs = examples
+        layout.enabledProviders = Set(examples)
         place(.bottom)
         let baseline = panel.frame.size
         layout.appearance.size = .extraLarge

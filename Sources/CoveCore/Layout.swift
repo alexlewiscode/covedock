@@ -40,6 +40,7 @@ package struct Layout: Codable, Equatable, Sendable {
     }
     package var edge: DockEdge
     package var autoHide: Bool
+    package var enabledProviders: Set<String>?
     package var widgetIDs: [String]
 
     package init(edge: DockEdge = .bottom, autoHide: Bool = false, widgetIDs: [String] = []) {
