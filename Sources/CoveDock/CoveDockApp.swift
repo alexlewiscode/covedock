@@ -252,6 +252,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                     do { try await PinnedApplication.launch(id) }
                     catch {
                         self.place(self.edge)
+                        guard PinnedApplication.resolve(id) != nil else { return }
                         let alert = NSAlert(error: error)
                         alert.runModal()
                     }
