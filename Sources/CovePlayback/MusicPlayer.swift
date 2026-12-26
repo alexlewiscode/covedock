@@ -26,10 +26,23 @@ actor MusicPlayer {
 
     func inspect() -> PlaybackState { transport.state() }
 
-    func perform(_ action: PlaybackAction) -> PlaybackState {
+    private var pending = false
+
+    func perform(_ action: PlaybackAction) async -> PlaybackState {
+        guard !pending, !Task.isCancelled else { return .unavailable }
         let current = transport.state()
         guard current.action == action else { return current }
-        return transport.send(action)
+        pending = true
+        defer { pending = false }
+        var result = transport.send(action)
+        // Music can acknowledge a command before its state changes.
+        for delay in [100, 250, 650] {
+            guard result.action == action else { return result }
+            do { try await Task.sleep(for: .milliseconds(delay)) }
+            catch { return .unavailable }
+            result = transport.state()
+        }
+        return result
     }
 }
 

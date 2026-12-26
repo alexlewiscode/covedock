@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 @testable import CoveMetrics
 @testable import CovePlayback
@@ -50,4 +51,21 @@ private struct Player: MusicTransport {
     #expect(samples.first?.busyPercent == nil)
     #expect(samples.last?.busyPercent == 50)
     #expect(samples.last?.wiredGiB == 2)
+}
+
+private final class DelayedPlayer: MusicTransport {
+    let sent = Synchronization.Mutex(false)
+    func state() -> PlaybackState { sent.withLock { $0 ? .playing : .paused } }
+    func send(_ action: PlaybackAction) -> PlaybackState {
+        sent.withLock { flag in
+            #expect(!flag)
+            flag = true
+        }
+        return .paused
+    }
+}
+
+@Test func delayedAcknowledgementReadsAgainWithoutReplaying() async {
+    let player = MusicPlayer(transport: DelayedPlayer())
+    #expect(await player.perform(.play) == .playing)
 }

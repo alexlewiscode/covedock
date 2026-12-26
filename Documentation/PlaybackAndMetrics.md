@@ -27,8 +27,10 @@ for the Music playback group. Verify user-initiated consent, denial and
 revocation with an isolated provider. Test play and pause with a local test
 recording. Do not interrupt a user's existing playback.
 
-The running-app lookup returned disconnected with Music closed. State and
-action tests use a fake transport. Live commands and actual denial remain open.
+A temporary app verified disconnected, denied, play and pause with a local
+silent WAV. Music acknowledged commands before changing state. Recheck
+only the state after 100, 250 and 650 ms if still unchanged. Never resend
+the command. Suppress overlapping actions during reconciliation.
 
 ## System metrics (#50)
 
@@ -52,7 +54,11 @@ during three seconds hidden. A separate comparison read 220,061 and 220,040
 wired pages immediately around a vm_stat reading of 220,065 pages. Samples
 were sequential. These observations are illustrative, not performance budgets.
 
-For final checks, compare aligned intervals against Activity Monitor's
+With one busy worker, Activity Monitor showed 77.72% idle (22.28% busy)
+beside 24.16% sampled busy. Wired Memory showed 3.74 GB beside 3.69 GiB.
+The sampling windows differ. A separate 54-sample run stopped while hidden.
+
+For repeat checks, compare aligned intervals against Activity Monitor's
 100% minus Idle and Wired Memory under idle, single-worker and memory loads.
 Repeat hide and reveal, inspect cancellation and confirm no sampling while
 the provider is disabled.
