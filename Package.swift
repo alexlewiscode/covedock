@@ -14,6 +14,9 @@ let package = Package(
         .target(name: "CoveCalendar"),
         .target(name: "CoveReminders"),
         .target(name: "CoveWeather"),
+        .target(name: "CovePlayback"),
+        .target(name: "CoveMetrics"),
+        .testTarget(name: "MonitorTests", dependencies: ["CovePlayback", "CoveMetrics"]),
         .testTarget(name: "OptionalToolsTests", dependencies: ["CoveReminders", "CoveWeather"]),
         .testTarget(name: "CoveCalendarTests", dependencies: ["CoveCalendar"]),
         .testTarget(name: "CoveDockTests", dependencies: ["CoveCore", "CoveRuntime", "CoveDockKit"])
