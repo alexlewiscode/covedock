@@ -72,3 +72,7 @@ Events are the default. Call changed() for provider changes. The session observe
 Call interrupted() for a lost live transport. Transport errors and timeouts allow three retries after 1, 2 and 4 seconds. Provider events cannot bypass the deadline. After exhaustion or invalid data, wait for an explicit retry. Display lastSnapshot as stale whenever unavailable is true. Disabling clears retained data. A disconnect callback must be idempotent and clear old transport handlers.
 
 Create one IntegrationPermission per integration. Display the owner and purpose before invoking requestFromUser from an explicit user action. Reconcile system state on return from Settings and on access changes. Denial and revocation suppress repeat requests. The stop callback must disable the affected session. A later grant requires a fresh session. The model stores no credentials and performs no system requests on its own.
+
+## Rendering and actions
+
+ProviderSession maps a validated snapshot to host-owned WidgetContent. The host can render the title, value, freshness and action identifiers. Empty and stale presentations have no actions. Each callback checks the original session generation, visibility, snapshot and expiry again at invocation. The host supplies the session-specific dispatch closure. For signed providers, supply an ActionChannel tied to the same extension process. It accepts one in-flight action, waits up to two seconds for acknowledgement and never retries. The return value indicates submission only. The separate completion reports acknowledgement.

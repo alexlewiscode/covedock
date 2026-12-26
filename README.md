@@ -68,3 +68,9 @@ In demo mode, use the menu bar’s Add and Remove commands to change the samples
 ### Appearance
 
 Open Settings from the menu bar to adjust widget size and spacing. Changes apply immediately. Reset Appearance restores standard widget size and 10-point spacing while keeping the layout mode, edge, auto-hide and widget list. Use the demo to preview size changes when no providers are installed.
+
+### Extension settings preview
+
+In demo mode, open Settings → Extensions. Hide removes a widget from the panel while retaining consent. Disable withdraws consent and preserves any existing slot. Enable restores the widget. Removing the containing app in Finder uninstalls an actual extension. Demo samples are built in and require no uninstall.
+
+The samples illustrate three presentation states. Clock shows a sample value and a Settings action, Weather displays a stale value and Battery has no data. These values are fixtures.

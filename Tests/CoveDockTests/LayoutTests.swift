@@ -72,3 +72,22 @@ import Testing
     restored.save(to: store)
     #expect(Layout.load(from: store) == original)
 }
+
+@Test func disablingKeepsPlacementAndSurvivesRestart() throws {
+    let name = "CoveDockTests." + UUID().uuidString
+    let store = try #require(UserDefaults(suiteName: name))
+    defer { store.removePersistentDomain(forName: name) }
+    var layout = Layout()
+    for id in ["Clock", "Battery"] { layout.setVisibility(.visible, for: id) }
+    layout.setVisibility(.disabled, for: "Clock")
+    layout.save(to: store)
+    var restored = Layout.load(from: store)
+    #expect(restored.visibility(of: "Clock") == .disabled)
+    #expect(restored.widgetIDs == ["Clock", "Battery"])
+    #expect(restored.visibility(of: "Battery") == .visible)
+    restored.setVisibility(.visible, for: "Clock")
+    #expect(restored.widgetIDs.first == "Clock")
+    restored.setVisibility(.hidden, for: "Clock")
+    #expect(restored.visibility(of: "Clock") == .hidden)
+    #expect(restored.widgetIDs == ["Battery"])
+}

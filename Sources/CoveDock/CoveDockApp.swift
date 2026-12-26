@@ -106,7 +106,11 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var store: UserDefaults {
         demo ? UserDefaults(suiteName: "dev.covedock.demo")! : .standard
     }
-    private var layout = Layout()
+    private let extensions = ExtensionSettings()
+    private var layout: CoveCore.Layout {
+        get { extensions.layout }
+        set { extensions.layout = newValue }
+    }
     private var settingsWindow: NSWindow?
     private var state: DockState {
         let catalog = ProviderCatalog(installed: (demo || testing) ? examples.map { .init($0) } : [])
@@ -202,18 +206,17 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     @objc private func toggleWidget(_ sender: NSMenuItem) {
         guard demo || testing, let id = sender.representedObject as? String,
               examples.contains(id) else { return }
-        if layout.enabledProviders == nil { layout.enabledProviders = [] }
-        if layout.enabledProviders?.contains(id) == true {
-            layout.enabledProviders?.remove(id)
-            layout.widgetIDs.removeAll { $0 == id }
-        } else {
-            layout.enabledProviders?.insert(id)
-            if !layout.widgetIDs.contains(id) { layout.widgetIDs.append(id) }
-        }
-        if !testing { layout.save(to: store) }
-        place(edge)
+        changeVisibility(id, panel.ids.contains(id) ? .disabled : .visible)
         focus()
         panel.interaction.selected = panel.ids.contains(id) ? id : panel.ids.first
+    }
+
+    private func changeVisibility(_ id: String, _ value: CoveCore.Layout.Visibility) {
+        guard demo || testing, examples.contains(id) else { return }
+        layout.setVisibility(value, for: id)
+        if !testing { layout.save(to: store) }
+        place(edge)
+        show()
     }
 
     @objc private func changeMode(_ sender: NSMenuItem) {
@@ -235,7 +238,17 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private func surface() -> DockSurface {
         let snapshot = state
         panel.ids = snapshot.enabledIDs
-        return DockSurface(state: snapshot, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
+        var widgets: [String: WidgetContent] = [:]
+        if demo || testing {
+            widgets["Clock"] = WidgetContent(title: "Clock", value: "12:30", actions: ["Settings…"]) { [weak self] _ in
+                guard let self, self.panel.ids.contains("Clock") else { return false }
+                self.panel.interaction.expanded = nil
+                self.openSettings()
+                return true
+            }
+            widgets["Weather"] = WidgetContent(title: "Weather", value: "18 °C", stale: true)
+        }
+        return DockSurface(state: snapshot, widgets: widgets, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
             interaction: panel.interaction, onMove: { [weak self] source, target in
                 self?.reorder(source, target)
             }, onDetails: { [weak self] open in
@@ -293,7 +306,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let settings = LoginSettings(appearance: layout.appearance) { [weak self] value in
+            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : [],
+                change: { [weak self] in self?.changeVisibility($0, $1) }, appearance: layout.appearance) { [weak self] value in
                 guard let self else { return }
                 self.layout.appearance = value
                 if !self.testing { self.layout.save(to: self.store) }
