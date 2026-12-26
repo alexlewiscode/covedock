@@ -69,6 +69,8 @@ struct DiscoveryHost: App {
         Window("CoveDock · Extension discovery", id: "discovery") {
             VStack(alignment: .leading, spacing: 16) {
                 Text(AppExtensionPoint.widget.id).font(.headline)
+                Text("macOS controls Clock access. Enable Clock to let this host request the time from the Provider extension. Show clock starts requests. Turning access off stops them.")
+                    .font(.callout).frame(maxWidth: 430, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 Button("Manage extensions…") { managing = true }
                     .sheet(isPresented: $managing) {
                         VStack {

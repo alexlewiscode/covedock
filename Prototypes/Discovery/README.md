@@ -81,3 +81,11 @@ Use a disposable build. Quit other copies. Enable Clock under **Manage extension
 The monitor still drives ongoing discovery. Each activation takes one independent snapshot via `AppExtensionIdentity.matching` because even a new monitor returned the previous registration in testing. This call produces a macOS 26 deprecation warning. The [lifecycle decision](../../Documentation/Decisions/001-extension-lifecycle.md) tracks the release risk.
 
 After closing Manage extensions, the prototype listens for independent identity updates. On the signed test build a retained Monitor could show Clock after revocation. Verify that enabling Clock alone leaves Show clock off, then start it and revoke Clock. Expect No enabled providers and a disabled Show clock in the same window. This uses the deprecated matching API already used for replacement detection. Treat it as prototype evidence pending a supported replacement.
+
+### Removing deprecated discovery calls
+
+Apple recommends [AppExtensionPoint.Monitor](https://developer.apple.com/documentation/extensionfoundation/appextensionpoint/monitor) on macOS 26. The package runtime consumes a catalog and has no dependency on the deprecated matching API. Keep the compatibility code confined to this prototype.
+
+A signed diagnostic variant returned ExtensionKit error 16 during remove/add of the extension point after the browser closed. The original host could retain a revoked identity. A fresh process saw the correct state. This does not establish a missing entitlement. Reproduce in a minimal signed host that observes monitor.state, log the operation that fails, and compare the generated extension point declaration with the signed host identifier. Report reproducible failures to Apple with OS and SDK versions through Feedback Assistant.
+
+Before removing both matching calls, verify enable, revoke while connected, uninstall and reinstall without a host restart on the minimum and latest supported macOS. Require zero, one, then zero eligible providers and a fresh identity on replacement. Fail closed if eligibility is uncertain. Avoid private entitlements and periodic polling.
