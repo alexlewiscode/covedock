@@ -80,3 +80,14 @@ The samples illustrate three presentation states. Clock displays local time and 
 The demo clock follows local minute boundaries and updates on timezone, clock, locale and wake notifications. Hide or disable Clock to stop its timer. The separately signed Discovery prototype also aligns normal clock requests to minute boundaries. The production shell still requires a provider connection for extension content.
 
 Choose Pin Application… in the CoveDock menu, then select an app. Open its dock details and choose Open to launch it. CoveDock stores a bundle identifier in the current layout. macOS resolves the installed copy each time, so moving a registered application generally preserves the pin. Applications outside Launch Services registration can appear missing. Use Try Again after reinstalling, or Unpin to remove the shortcut without deleting the app.
+
+### Folder and Battery previews
+
+Choose Folder… saves one read-only security-scoped bookmark in the local layout.
+Open resolves it on demand and asks Finder to open the folder. Choose Again…
+replaces unavailable access. Remove forgets the bookmark.
+
+In normal mode, Add Battery reads the internal battery and subscribes to macOS
+power-source changes. Remove Battery drops that subscription. The demo retains
+its empty Battery fixture for accessibility testing. Both previews currently run
+in the host while signed extension integration remains pending.

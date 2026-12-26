@@ -41,6 +41,7 @@ package struct Layout: Codable, Equatable, Sendable {
     package var edge: DockEdge
     package var autoHide: Bool
     package var pinnedApps: [String]?
+    package var folderBookmark: Data?
     package var enabledProviders: Set<String>?
     package var widgetIDs: [String]
 

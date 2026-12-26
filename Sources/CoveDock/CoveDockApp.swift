@@ -104,6 +104,56 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private let testing = CommandLine.arguments.contains("--smoke-test")
     private let demo = CommandLine.arguments.contains("--demo-widgets")
     private var minuteDriver: MinuteDriver?
+    private var power: PowerMonitor?
+    private var folderUnavailable = false
+
+    @objc private func toggleBattery() {
+        layout.setVisibility(panel.ids.contains("Battery") ? .disabled : .visible, for: "Battery")
+        applyPins()
+    }
+
+    @objc private func selectFolder() {
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.prompt = "Choose"
+        NSApp.activate()
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        do {
+            layout.folderBookmark = try FolderBookmark.make(url)
+            layout.setVisibility(.visible, for: "Folder")
+            folderUnavailable = false
+            applyPins()
+        } catch { NSAlert(error: error).runModal() }
+    }
+
+    private func folderContent() -> WidgetContent {
+        WidgetContent(title: "Folder", value: folderUnavailable ? "Choose again" : "Finder",
+                      actions: folderUnavailable ? ["Choose Again…", "Remove"] : ["Open", "Remove"]) { [weak self] action in
+            guard let self, let data = self.layout.folderBookmark else { return false }
+            self.panel.interaction.expanded = nil
+            switch action {
+            case "Remove":
+                self.layout.folderBookmark = nil
+                self.layout.setVisibility(.disabled, for: "Folder")
+                self.layout.widgetIDs.removeAll { $0 == "Folder" }
+                self.applyPins()
+            case "Choose Again…": self.selectFolder()
+            default:
+                do {
+                    try FolderBookmark.access(data, renew: {
+                        self.layout.folderBookmark = $0
+                        self.layout.save(to: self.store)
+                    }, open: { NSWorkspace.shared.open($0) })
+                } catch {
+                    self.folderUnavailable = true
+                    self.place(self.edge)
+                }
+            }
+            return true
+        }
+    }
+
     private let examples = ["Clock", "Weather", "Battery"]
     private var store: UserDefaults {
         demo ? UserDefaults(suiteName: "dev.covedock.demo")! : .standard
@@ -116,7 +166,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var settingsWindow: NSWindow?
     private var state: DockState {
         let pins = (layout.pinnedApps ?? []).map { "app:" + $0 }
-        let identifiers = ((demo || testing) ? examples : []) + pins
+        let identifiers = ((demo || testing) ? examples : ["Battery"]) + pins + (layout.folderBookmark == nil ? [] : ["Folder"])
         let catalog = ProviderCatalog(installed: identifiers.map { .init($0) })
         return catalog.state(placement: layout.widgetIDs, enabled: layout.enabledProviders ?? [])
     }
@@ -202,6 +252,10 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                 add("\(verb) \(id)", #selector(toggleWidget(_:))).representedObject = id
             }
             menu.addItem(.separator())
+        }
+        _ = add("Choose Folder…", #selector(selectFolder))
+        if !demo && !testing {
+            _ = add(panel.ids.contains("Battery") ? "Remove Battery" : "Add Battery", #selector(toggleBattery))
         }
         _ = add("Pin Application…", #selector(chooseApplication))
         for id in layout.pinnedApps ?? [] {
@@ -298,6 +352,16 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let snapshot = state
         panel.ids = snapshot.enabledIDs
         var widgets: [String: WidgetContent] = [:]
+        if panel.ids.contains("Folder") { widgets["Folder"] = folderContent() }
+        if !demo && !testing && panel.ids.contains("Battery") {
+            if power == nil {
+                power = PowerMonitor { [weak self] in
+                    guard let self, let host = self.panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
+                    host.rootView = self.surface()
+                }
+            }
+            widgets["Battery"] = WidgetContent(title: "Battery", value: BatteryReading.label(.current()))
+        } else { power = nil }
         if demo || testing {
             if demo && panel.ids.contains("Clock") {
                 if minuteDriver == nil {
