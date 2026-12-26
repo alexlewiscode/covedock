@@ -1,18 +1,22 @@
 import CoveCore
 import CoveDockKit
 
-// Pure projection of discovery and preferences. No provider launches.
+// Discovery is a complete system snapshot. Only preferences and slots survive restart.
 package struct ProviderCatalog {
-    private let installed: [ProviderID]
+    private let counts: [ProviderID: Int]
+    private let revoked: Set<ProviderID>
 
-    package init(installed: [ProviderID]) {
-        self.installed = installed
+    package init(installed: [ProviderID], revoked: Set<ProviderID> = []) {
+        counts = installed.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+        self.revoked = revoked
     }
 
-    package func state(enabled: [ProviderID]) -> DockState {
-        let counts = Dictionary(grouping: installed, by: { $0 })
-        var seen = Set<ProviderID>()
-        let ids = enabled.filter { counts[$0]?.count == 1 && seen.insert($0).inserted }
-        return DockState(enabledIDs: ids.map(\.bundleIdentifier))
+    package func state(placement: [String], enabled: Set<String>) -> DockState {
+        var seen = Set<String>()
+        return DockState(enabledIDs: placement.filter { name in
+            let id = ProviderID(name)
+            return enabled.contains(name) && counts[id] == 1 && !revoked.contains(id)
+                && seen.insert(name).inserted
+        })
     }
 }
