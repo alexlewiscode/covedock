@@ -55,3 +55,20 @@ import Testing
     #expect(reversedMove)
     #expect(restored.widgetIDs == ["A", "offline", "B", "C"])
 }
+
+@Test func appearanceResetPreservesLayout() throws {
+    let name = "CoveDockTests." + UUID().uuidString
+    let store = try #require(UserDefaults(suiteName: name))
+    defer { store.removePersistentDomain(forName: name) }
+    var original = Layout(edge: .right, autoHide: true, widgetIDs: ["Battery", "Clock"])
+    original.mode = .islands
+    var edited = original
+    edited.appearance.size = .extraLarge
+    edited.appearance.spacing = .roomy
+    edited.save(to: store)
+    var restored = Layout.load(from: store)
+    #expect(restored == edited)
+    restored.appearance = Appearance()
+    restored.save(to: store)
+    #expect(Layout.load(from: store) == original)
+}

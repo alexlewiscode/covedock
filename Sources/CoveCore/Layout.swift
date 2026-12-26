@@ -4,6 +4,27 @@ package enum SurfaceMode: String, Codable, CaseIterable, Sendable {
     case unified, islands
 }
 
+package enum WidgetSize: String, Codable, CaseIterable, Sendable {
+    case standard, large, extraLarge
+    package var height: Double {
+        switch self {
+        case .standard: 44
+        case .large: 52
+        case .extraLarge: 60
+        }
+    }
+}
+
+package enum WidgetSpacing: Int, Codable, CaseIterable, Sendable {
+    case compact = 8, standard = 10, roomy = 16
+}
+
+package struct Appearance: Codable, Equatable, Sendable {
+    package var size: WidgetSize = .standard
+    package var spacing: WidgetSpacing = .standard
+    package init() {}
+}
+
 package struct Layout: Codable, Equatable, Sendable {
     private var version = 1
     // A missing value preserves layouts saved before grouping was introduced.
@@ -11,6 +32,11 @@ package struct Layout: Codable, Equatable, Sendable {
     package var mode: SurfaceMode {
         get { surfaceMode ?? .unified }
         set { surfaceMode = newValue }
+    }
+    private var visualSettings: Appearance?
+    package var appearance: Appearance {
+        get { visualSettings ?? Appearance() }
+        set { visualSettings = newValue == Appearance() ? nil : newValue }
     }
     package var edge: DockEdge
     package var autoHide: Bool
