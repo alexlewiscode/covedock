@@ -11,6 +11,8 @@ let package = Package(
         .target(name: "CoveDesign", dependencies: ["CoveCore"]),
         .target(name: "CoveRuntime", dependencies: ["CoveCore", "CoveDockKit"]),
         .target(name: "CoveDockKit"),
+        .target(name: "CoveCalendar"),
+        .testTarget(name: "CoveCalendarTests", dependencies: ["CoveCalendar"]),
         .testTarget(name: "CoveDockTests", dependencies: ["CoveCore", "CoveRuntime", "CoveDockKit"])
     ],
     swiftLanguageModes: [.v6]
