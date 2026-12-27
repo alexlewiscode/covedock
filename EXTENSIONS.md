@@ -76,3 +76,9 @@ Create one IntegrationPermission per integration. Display the owner and purpose 
 ## Rendering and actions
 
 ProviderSession maps a validated snapshot to host-owned WidgetContent. The host can render the title, value, freshness and action identifiers. Empty and stale presentations have no actions. Each callback checks the original session generation, visibility, snapshot and expiry again at invocation. The host supplies the session-specific dispatch closure. For signed providers, supply an ActionChannel tied to the same extension process. It accepts one in-flight action, waits up to two seconds for acknowledgement and never retries. The return value indicates submission only. The separate completion reports acknowledgement.
+
+## Experimental standalone starter
+
+Run `Scripts/export-starter.sh ../MyWidget` from the checkout. See the
+[starter guide](Starter/README.md) for signing, preview, compatibility
+checks and the current host integration limits.
