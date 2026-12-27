@@ -39,7 +39,7 @@ The default ad hoc build is for local compilation and preview only.
 Widget binds to an isolated placeholder point on dev.covedock.example.host.
 The discovery experiment uses a different clock-only XPC protocol. The
 normal host has no published point yet. Do not register this sample against
-the clock host. End-to-end discovery and rendering inside CoveDock are pending.
+the clock host. A signed reference host verified XPC delivery. Rendering in the normal CoveDock app remains pending. Keep Widget-Info.plist and the identifier in Widget.swift in sync. CI checks the embedded extension binding.
 
 ## Compatibility
 
