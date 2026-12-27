@@ -5,6 +5,8 @@ swift build --product CoveDock
 bin=$(swift build --show-bin-path)
 app=.build/CoveDock.app
 mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/Resources"
+cp Gallery/listings.json "$app/Contents/Resources/listings.json"
 cp "$bin/CoveDock" "$app/Contents/MacOS/CoveDock.new"
 mv -f "$app/Contents/MacOS/CoveDock.new" "$app/Contents/MacOS/CoveDock"
 cat > "$app/Contents/Info.plist" <<'PLIST'

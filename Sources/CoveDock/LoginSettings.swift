@@ -14,6 +14,7 @@ struct LoginSettings: View {
     @State private var status = SMAppService.mainApp.status
     @State private var failure: String?
     @State private var busy = false
+    @State private var browsing = false
 
     @State var appearance: Appearance
     let preview: (Appearance) -> Void
@@ -21,6 +22,8 @@ struct LoginSettings: View {
     var body: some View {
         Form {
             Section("Extensions") {
+                Button("Browse Extensions…") { browsing = true }
+                    .sheet(isPresented: $browsing) { GalleryView() }
                 if providers.isEmpty {
                     Text("No connected extensions")
                 }

@@ -64,3 +64,19 @@ Its Team ID is fictional, its build is a development preview and there is
 no notarised release or production host integration evidence. The author
 could resubmit with a verified release and live provider checks. The example
 stays under Tests and the initial gallery is empty.
+
+## Browse offline (#59)
+
+Open CoveDock Settings → Browse Extensions. The development app bundles
+the reviewed listings at build time. Browsing reads that local copy and
+does not fetch updates, install apps, launch providers or change enablement.
+The gallery shows only compatible SDK 1 and macOS 26 entries. Missing or
+invalid data shows an unavailable state. An empty index is expected until
+the first listing is approved. Select a guide, source or support link to
+open it in the browser.
+
+For testing, use the synthetic fixture in a temporary app bundle only.
+Verify that each link has a separate accessible name. Repeat with an SDK 2
+entry and check it is hidden. Verify browsing leaves provider preferences
+untouched. Production discovery and explicit enablement of a reviewed
+third-party widget still require a published host extension point.
