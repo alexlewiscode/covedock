@@ -53,3 +53,26 @@ The self-test also compiles a deliberately expired provider and requires a
 stale rejection. The suite exercises local code. It does not certify signing,
 XPC transport, in-flight cancellation or process termination. Use the host
 runtime tests for transport failures and timeouts.
+
+## Accessible actions and long text (#60)
+
+Run the containing app and open [Provider.swift](Provider.swift). Its
+preview marks the snapshot title as a heading. A native button changes
+between “Show snapshot details” and “Hide snapshot details” and exposes
+“Collapsed” or “Expanded” as its accessibility value. The action only
+toggles local presentation. The sample extension remains read-only.
+
+Use the same pattern for a host-rendered action. Give it a specific verb
+and object, keep focus on the control after activation, and announce the
+resulting state. Keep user-facing labels separate from action identifiers.
+A provider must never supply arbitrary executable actions.
+
+Select **Enlarge preview text** to increase the paragraph from 17 to 30
+points. The paragraph takes its full wrapped height inside a scroll view.
+This switch is a local stress test. Also test system text settings, long
+translations, VoiceOver and keyboard-only operation in the target host.
+
+1. With VoiceOver enabled, navigate to the heading and then the button.
+2. Activate Show details and confirm the new label and expanded state.
+3. Narrow the window and enlarge the text. Scroll to the final sentence.
+4. Collapse the details and confirm that focus remains on the button.
