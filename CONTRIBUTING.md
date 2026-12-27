@@ -21,3 +21,5 @@ Thanks for your interest. CoveDock is planned as a native Swift 6 companion dock
 Describe the change, its motivation, and any visible behavior or architecture impact. Link the related issue when applicable. Call out platform limitations and include screenshots or recordings for UI changes when helpful. Keep the PR ready for review and respond to feedback in the discussion.
 
 By contributing, you agree that your contribution is provided under the repository's [Apache License 2.0](LICENSE).
+
+For a community widget listing, follow the [gallery review guide](Gallery/README.md).

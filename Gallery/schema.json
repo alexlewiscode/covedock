@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CoveDock gallery v1",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["schemaVersion", "name", "appID", "extensionID", "teamID", "sdkMajor", "minimumMacOS", "license", "source", "installation", "support", "permissions", "removal"],
+    "properties": {
+      "schemaVersion": {"type": "integer", "const": 1},
+      "name": {"type": "string", "maxLength": 64},
+      "appID": {"type": "string", "maxLength": 255, "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){2,}$"},
+      "extensionID": {"type": "string", "maxLength": 255, "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){3,}$"},
+      "teamID": {"type": "string", "pattern": "^[A-Z0-9]{10}$"},
+      "sdkMajor": {"type": "integer", "const": 1},
+      "minimumMacOS": {"type": "integer", "const": 26},
+      "license": {"type": "string", "maxLength": 100},
+      "source": {"$ref": "#/$defs/link"},
+      "installation": {"$ref": "#/$defs/link"},
+      "support": {"$ref": "#/$defs/link"},
+      "permissions": {"type": "string", "maxLength": 512},
+      "removal": {"type": "string", "maxLength": 512}
+    }
+  },
+  "$defs": {
+    "link": {"type": "string", "maxLength": 512, "pattern": "^https://github[.]com/[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"}
+  }
+}
