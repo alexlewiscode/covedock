@@ -103,6 +103,11 @@ private final class DockPanel: NSPanel {
 private final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let testing = CommandLine.arguments.contains("--smoke-test")
     private let demo = CommandLine.arguments.contains("--demo-widgets")
+    private var clock: ClockDriver?
+    private var supportsClock: Bool {
+        !demo && !testing && Bundle.main.bundleIdentifier == "dev.covedock.host"
+            && Bundle.main.object(forInfoDictionaryKey: "CoveClockEnabled") as? Bool == true
+    }
     private var minuteDriver: MinuteDriver?
     private func welcome() {
         let alert = NSAlert()
@@ -214,7 +219,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var settingsWindow: NSWindow?
     private var state: DockState {
         let pins = (layout.pinnedApps ?? []).map { "app:" + $0 }
-        let identifiers = ((demo || testing) ? examples : ["Battery"]) + pins + (layout.folderBookmark == nil ? [] : ["Folder"])
+        let identifiers = ((demo || testing) ? examples : (supportsClock ? ["Clock", "Battery"] : ["Battery"])) + pins + (layout.folderBookmark == nil ? [] : ["Folder"])
         let catalog = ProviderCatalog(installed: identifiers.map { .init($0) })
         return catalog.state(placement: layout.widgetIDs, enabled: layout.enabledProviders ?? [])
     }
@@ -375,7 +380,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     private func changeVisibility(_ id: String, _ value: CoveCore.Layout.Visibility) {
-        guard demo || testing, examples.contains(id) else { return }
+        guard ((demo || testing) && examples.contains(id)) || (supportsClock && id == "Clock") else { return }
         layout.setVisibility(value, for: id)
         if !testing { layout.save(to: store) }
         place(edge)
@@ -412,6 +417,21 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             }
             widgets["Battery"] = WidgetContent(title: "Battery", value: BatteryReading.label(.current()))
         } else { power = nil }
+        if supportsClock && panel.ids.contains("Clock") {
+            if clock == nil {
+                clock = ClockDriver { [weak self] in
+                    guard let self, let host = self.panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
+                    host.rootView = self.surface()
+                }
+            }
+            widgets["Clock"] = WidgetContent(title: "Clock", value: clock?.value ?? "Unavailable",
+                                             actions: ["Refresh", "Settings…"]) { [weak self] action in
+                guard let self, let clock = self.clock else { return false }
+                self.panel.interaction.expanded = nil
+                if action == "Refresh" { clock.refresh() } else { self.openSettings() }
+                return true
+            }
+        } else { clock = nil }
         if demo || testing {
             if demo && panel.ids.contains("Clock") {
                 if minuteDriver == nil {
@@ -490,7 +510,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : [],
+            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : (supportsClock ? ["Clock"] : []),
+                manageClock: supportsClock, refreshClock: { [weak self] in self?.clock?.refresh() },
                 change: { [weak self] in self?.changeVisibility($0, $1) }, appearance: layout.appearance) { [weak self] value in
                 guard let self else { return }
                 self.layout.appearance = value

@@ -1,0 +1,66 @@
+import CoveCore
+import CoveDockKit
+import CoveRuntime
+import ExtensionFoundation
+import ExtensionKit
+import SwiftUI
+
+struct ExtensionBrowser: NSViewControllerRepresentable {
+    func makeNSViewController(context: Context) -> EXAppExtensionBrowserViewController {
+        EXAppExtensionBrowserViewController()
+    }
+
+    func updateNSViewController(_ controller: EXAppExtensionBrowserViewController, context: Context) {}
+}
+
+@MainActor
+final class ClockDriver {
+    private var minute: MinuteDriver?
+    private var request: Task<Void, Never>?
+    private let render: () -> Void
+    private(set) var value = "Connecting…"
+
+    init(render: @escaping () -> Void) {
+        self.render = render
+        refresh()
+    }
+
+    func refresh() {
+        request?.cancel()
+        request = Task { [weak self] in
+            do {
+                let text = try await Self.read()
+                guard let self, !Task.isCancelled else { return }
+                self.value = text
+                if self.minute == nil {
+                    self.minute = MinuteDriver { [weak self] in self?.refresh() }
+                }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.minute = nil
+                self.value = "Unavailable"
+            }
+            self?.render()
+        }
+    }
+
+    private static func read() async throws -> String {
+        let name = "dev.covedock.clock.extension"
+        let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .widget)
+        let matches = monitor.identities.filter { $0.bundleIdentifier == name }
+        guard matches.count == 1, let identity = matches.first else { throw SnapshotRequest.Failure.disabled }
+        try Task.checkCancellation()
+        let child = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity) { @Sendable in })
+        defer { child.invalidate() }
+        try Task.checkCancellation()
+        let id = ProviderID(name)
+        var layout = CoveCore.Layout()
+        layout.setVisibility(.visible, for: name)
+        let result = try await ProviderCatalog(installed: [id]).snapshot(for: id, layout: layout, allowedActions: []) {
+            try child.makeXPCConnection()
+        }
+        return result.value
+    }
+
+    isolated deinit { request?.cancel() }
+}

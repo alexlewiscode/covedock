@@ -3,11 +3,20 @@ import AppKit
 @MainActor
 package enum PinnedApplication {
     package static func resolve(_ identifier: String) -> URL? {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier),
-              let bundle = Bundle(url: url), bundle.bundleIdentifier == identifier,
-              let executable = bundle.executableURL,
-              FileManager.default.isExecutableFile(atPath: executable.path) else { return nil }
-        return url
+        // Launch Services can open apps whose bundle contents the sandbox cannot read.
+        // Re-query on every attempt so a moved or restored pin can recover.
+        let workspace = NSWorkspace.shared
+        return available(preferred: workspace.urlForApplication(withBundleIdentifier: identifier),
+                         alternatives: workspace.urlsForApplications(withBundleIdentifier: identifier))
+    }
+
+    package static func available(preferred: URL?, alternatives: @autoclosure () -> [URL]) -> URL? {
+        func exists(_ url: URL) -> Bool {
+            var directory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue
+        }
+        if let preferred, exists(preferred) { return preferred }
+        return alternatives().first { exists($0) }
     }
 
     package static func launch(_ identifier: String) async throws {
