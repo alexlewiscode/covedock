@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate gallery and rejection fixtures
+        run: python3 Scripts/check-gallery.py --self-test
       - name: Report toolchain
         run: |
           sw_vers
@@ -30,3 +32,5 @@ jobs:
           ./check.sh --self-test
           xcodebuild -project Example.xcodeproj -target Provider -configuration Debug \
             SYMROOT="$RUNNER_TEMP/products" OBJROOT="$RUNNER_TEMP/intermediates"
+          widget="$RUNNER_TEMP/products/Debug/Provider.app/Contents/Extensions/Widget.appex"
+          plutil -extract EXAppExtensionAttributes.EXExtensionPointIdentifier raw "$widget/Contents/Info.plist" | grep -Fx dev.covedock.example.host.widget

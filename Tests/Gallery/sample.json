@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "name": "Focus example",
+  "appID": "dev.covedock.example",
+  "extensionID": "dev.covedock.example.extension",
+  "teamID": "EXAMPLE123",
+  "sdkMajor": 1,
+  "minimumMacOS": 26,
+  "license": "Apache-2.0",
+  "source": "https://github.com/alexlewiscode/covedock",
+  "installation": "https://github.com/alexlewiscode/covedock/blob/main/Starter/README.md",
+  "support": "https://github.com/alexlewiscode/covedock/issues",
+  "permissions": "No personal data access. Read-only snapshot over XPC.",
+  "removal": "Disable the widget and remove the containing app."
+}
