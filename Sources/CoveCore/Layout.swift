@@ -52,12 +52,16 @@ package struct Layout: Codable, Equatable, Sendable {
         self.widgetIDs = widgetIDs
     }
 
+    var isValid: Bool {
+        version == 1 &&
+            widgetIDs.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) &&
+            Set(widgetIDs).count == widgetIDs.count
+    }
+
     package static func load(from store: UserDefaults = .standard) -> Layout {
         guard let data = store.data(forKey: "dock.layout"),
               let layout = try? JSONDecoder().decode(Layout.self, from: data),
-              layout.version == 1,
-              layout.widgetIDs.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
-              Set(layout.widgetIDs).count == layout.widgetIDs.count else { return Layout() }
+              layout.isValid else { return Layout() }
         return layout
     }
 

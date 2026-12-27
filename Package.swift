@@ -17,10 +17,11 @@ let package = Package(
         .target(name: "CovePlayback"),
         .target(name: "CoveMetrics"),
         .target(name: "CoveDownloads"),
+        .target(name: "CoveSearch"),
         .testTarget(name: "MonitorTests", dependencies: ["CovePlayback", "CoveMetrics", "CoveDownloads"]),
         .testTarget(name: "OptionalToolsTests", dependencies: ["CoveReminders", "CoveWeather"]),
         .testTarget(name: "CoveCalendarTests", dependencies: ["CoveCalendar"]),
-        .testTarget(name: "CoveDockTests", dependencies: ["CoveCore", "CoveRuntime", "CoveDockKit"])
+        .testTarget(name: "CoveDockTests", dependencies: ["CoveCore", "CoveRuntime", "CoveDockKit", "CoveSearch"])
     ],
     swiftLanguageModes: [.v6]
 )
