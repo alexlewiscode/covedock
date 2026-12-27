@@ -10,6 +10,9 @@ final class ExtensionSettings {
 struct LoginSettings: View {
     let extensions: ExtensionSettings
     let providers: [String]
+    let manageClock: Bool
+    let refreshClock: () -> Void
+    @State private var managing = false
     let change: (String, CoveCore.Layout.Visibility) -> Void
     @State private var status = SMAppService.mainApp.status
     @State private var failure: String?
@@ -24,6 +27,15 @@ struct LoginSettings: View {
             Section("Extensions") {
                 Button("Browse Extensions…") { browsing = true }
                     .sheet(isPresented: $browsing) { GalleryView() }
+                if manageClock {
+                    Button("Manage System Extensions…") { managing = true }
+                        .sheet(isPresented: $managing, onDismiss: refreshClock) {
+                            VStack {
+                                ExtensionBrowser().frame(width: 460, height: 280)
+                                Button("Done") { managing = false }.keyboardShortcut(.defaultAction)
+                            }.padding()
+                        }
+                }
                 if providers.isEmpty {
                     Text("No connected extensions")
                 }
@@ -50,7 +62,7 @@ struct LoginSettings: View {
                     }
                 }
                 Text("Hide removes a placement. Disable stops the provider and keeps its current slot. To uninstall an extension, remove its containing app in Finder.").font(.caption)
-                if !providers.isEmpty { Text("Demo samples have no containing app.").font(.caption) }
+                if !manageClock && !providers.isEmpty { Text("Demo samples have no containing app.").font(.caption) }
             }
             Section("Appearance") {
                 Picker("Widget size", selection: $appearance.size) {

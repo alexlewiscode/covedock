@@ -79,7 +79,15 @@ The samples illustrate three presentation states. Clock displays local time and 
 
 ### Clock and pinned applications
 
-The demo clock follows local minute boundaries and updates on timezone, clock, locale and wake notifications. Hide or disable Clock to stop its timer. The separately signed Discovery prototype also aligns normal clock requests to minute boundaries. The production shell still requires a provider connection for extension content.
+The demo clock follows local minute boundaries and updates on timezone, clock, locale and wake notifications. Hide or disable Clock to stop its timer. The separately signed Discovery prototype also aligns normal clock requests to minute boundaries. For live Clock snapshots, build the host and separate sandboxed provider with Xcode 26 and an Apple Development identity. Quit other CoveDock builds first.
+
+```sh
+DEVELOPMENT_TEAM=YOUR_TEAM_ID Scripts/build-clock.sh
+open .build/Clock/CoveClock.app
+open .build/Clock/CoveDock.app
+```
+
+In CoveDock Settings, choose **Manage System Extensions…**, allow Clock under CoveClock, click Done, then enable Clock. Hide or disable it to stop requests. If Clock shows Unavailable, check the system switch and use Refresh in the widget details. Remove CoveClock.app separately to uninstall. The ordinary build stays independent of signing credentials. The Clock build is for development and has no notarisation.
 
 Choose Pin Application… in the CoveDock menu, then select an app. Open its dock details and choose Open to launch it. CoveDock stores a bundle identifier in the current layout. macOS resolves the installed copy each time, so moving a registered application generally preserves the pin. Applications outside Launch Services registration can appear missing. Use Try Again after reinstalling, or Unpin to remove the shortcut without deleting the app.
 

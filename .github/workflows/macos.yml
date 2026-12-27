@@ -21,8 +21,8 @@ jobs:
           xcodebuild -version
           xcrun --show-sdk-version
           swift --version
-      - name: Build development app without signing credentials
-        run: ./Scripts/build-app.sh
+      - name: Build host and independent Clock without signing credentials
+        run: ./Scripts/build-clock.sh
       - name: Run unit tests
         run: swift test
       - name: Verify standalone widget and compatibility fixtures
