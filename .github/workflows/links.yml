@@ -1,0 +1,20 @@
+name: Documentation
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check Markdown links and fixtures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/links"
+          "$RUNNER_TEMP/links/bin/python" -m pip install --require-hashes --only-binary=:all: -r Scripts/links-requirements.txt
+          "$RUNNER_TEMP/links/bin/python" Scripts/check-links.py

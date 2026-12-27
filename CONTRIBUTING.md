@@ -23,3 +23,21 @@ Describe the change, its motivation, and any visible behavior or architecture im
 By contributing, you agree that your contribution is provided under the repository's [Apache License 2.0](LICENSE).
 
 For a community widget listing, follow the [gallery review guide](Gallery/README.md).
+
+## Pull request checks
+
+Run these commands from the repository root with Python 3 available.
+
+```sh
+python3 -m venv .build/links
+.build/links/bin/python -m pip install --require-hashes --only-binary=:all: -r Scripts/links-requirements.txt
+.build/links/bin/python Scripts/check-links.py
+```
+
+The links job uses a Markdown parser to distinguish links and images from code examples.
+Stage new files first so their names appear in the Git index. The check compares paths
+case-sensitively and skips external URLs, heading fragments and raw HTML.
+
+The native job reports macOS, Xcode, SDK and Swift versions. It checks the gallery,
+builds the unsigned app, runs `swift test` and verifies the exported starter.
+A failed test fails the job. See the failed step in GitHub Actions for diagnostics.
