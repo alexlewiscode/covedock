@@ -43,3 +43,17 @@ package struct Snapshot: Codable, Equatable, Sendable {
         generatedAt <= seconds && seconds < expiresAt
     }
 }
+
+extension Snapshot {
+    /// Encode a read-only 1.0 snapshot. Times are Unix seconds.
+    package static func encode(id: String, title: String, value: String, now: Int64) throws -> Data {
+        guard now <= Int64.max - 60 else { throw Failure.invalidPayload }
+        let bytes = try JSONSerialization.data(withJSONObject: [
+            "version": ["major": 1, "minor": 0], "providerID": id,
+            "title": title, "value": value, "generatedAt": now, "expiresAt": now + 60
+        ])
+        guard bytes.count <= 65536 else { throw Failure.invalidPayload }
+        _ = try JSONDecoder().decode(Self.self, from: bytes)
+        return bytes
+    }
+}
