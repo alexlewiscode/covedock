@@ -1,3 +1,4 @@
+import Foundation
 import Synchronization
 import Testing
 @testable import CoveMetrics
@@ -68,4 +69,18 @@ private final class DelayedPlayer: MusicTransport {
 @Test func delayedAcknowledgementReadsAgainWithoutReplaying() async {
     let player = MusicPlayer(transport: DelayedPlayer())
     #expect(await player.perform(.play) == .playing)
+}
+
+@Test func boundedMusicMetadata() throws {
+    let value = try #require(PlaybackSnapshot(track: String(repeating: "a", count: 300), artist: "Example",
+        position: 15, duration: 60, artwork: Data(count: 1_048_577)))
+    #expect(value.track.count == 160)
+    #expect(value.artwork == nil)
+    #expect(value.progress == 0.25)
+    let decoder = JSONDecoder()
+    #expect(try decoder.decode(PlaybackSnapshot.self, from: JSONEncoder().encode(value)) == value)
+    for json in [#"{"version":2,"track":"A","artist":"B"}"#,
+                 #"{"version":1,"track":"A","artist":"B","progress":2}"#] {
+        #expect(throws: (any Error).self) { try decoder.decode(PlaybackSnapshot.self, from: Data(json.utf8)) }
+    }
 }

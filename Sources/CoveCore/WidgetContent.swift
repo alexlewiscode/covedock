@@ -19,12 +19,13 @@ package struct WidgetContent {
     private let send: @MainActor (String) -> Bool
 
     package init(title: String, value: String = "No data", stale: Bool = false,
-                 face: TileFace = .text, actions: [String] = [], send: @escaping @MainActor (String) -> Bool = { _ in false }) {
+                 face: TileFace = .text, actions: [String] = [], allowStaleActions: Bool = false,
+                 send: @escaping @MainActor (String) -> Bool = { _ in false }) {
         self.face = face
         self.title = title
         self.value = value
         self.stale = stale
-        self.actions = stale ? [] : actions
+        self.actions = stale && !allowStaleActions ? [] : actions
         self.send = send
     }
 

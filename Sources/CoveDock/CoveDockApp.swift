@@ -3,6 +3,8 @@ import AppKit
 import CoveCore
 import CoveDesign
 import CoveRuntime
+import CoveWeather
+import CovePlayback
 import SwiftUI
 
 @main
@@ -114,6 +116,13 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             && Bundle.main.object(forInfoDictionaryKey: "CoveClockEnabled") as? Bool == true
     }
     private var minuteDriver: MinuteDriver?
+    private var forecastSession: ForecastSession?
+    private var weatherTask: Task<Void, Never>?
+    private var musicPlayer: MusicPlayer?
+    private var playbackState: PlaybackState = .disconnected
+    private var trackSnapshot: PlaybackSnapshot?
+    private var playbackTask: Task<Void, Never>?
+    private var playbackInspected = false
     private func welcome() {
         let alert = NSAlert()
         alert.messageText = "Welcome to CoveDock"
@@ -227,6 +236,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     private var examples: [String] { ["Clock", "Weather", "Battery"] + (demo ? ["Now Playing"] : []) }
+    private var liveProviders: [String] { ["Weather", "Now Playing"] }
     private var store: UserDefaults {
         demo ? UserDefaults(suiteName: "dev.covedock.demo")! : .standard
     }
@@ -238,7 +248,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var settingsWindow: NSWindow?
     private var state: DockState {
         let pins = (layout.pinnedApps ?? []).map { "app:" + $0 }
-        let identifiers = ((demo || testing) ? examples : (supportsClock ? ["Clock", "Battery"] : ["Battery"])) + pins + (layout.folderBookmark == nil ? [] : ["Folder"])
+        let identifiers = ((demo || testing) ? examples : (supportsClock ? ["Clock", "Battery"] : ["Battery"]) + liveProviders) + pins + (layout.folderBookmark == nil ? [] : ["Folder"])
         let catalog = ProviderCatalog(installed: identifiers.map { .init($0) })
         return catalog.state(placement: layout.widgetIDs, enabled: layout.enabledProviders ?? [])
     }
@@ -413,7 +423,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     private func changeVisibility(_ id: String, _ value: CoveCore.Layout.Visibility) {
-        guard ((demo || testing) && examples.contains(id)) || (supportsClock && id == "Clock") else { return }
+        guard ((demo || testing) && examples.contains(id)) || (supportsClock && id == "Clock") || (!demo && !testing && liveProviders.contains(id)) else { return }
         layout.setVisibility(value, for: id)
         if !testing { layout.save(to: store) }
         place(edge)
@@ -442,6 +452,24 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         if size != contentSize {
             contentSize = size
             reposition()
+        }
+    }
+
+    private func readPlayback(_ action: PlaybackAction?) {
+        guard playbackTask == nil, let player = musicPlayer else { return }
+        playbackTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let state: PlaybackState
+            if let action { state = await player.perform(action) }
+            else { state = await player.inspect() }
+            guard !Task.isCancelled else { return }
+            let track = state == .paused || state == .playing ? await player.snapshot() : nil
+            guard !Task.isCancelled, let self, self.musicPlayer === player else { return }
+            self.playbackState = state
+            self.trackSnapshot = track
+            self.playbackInspected = true
+            self.playbackTask = nil
+            self.updateSurface()
         }
     }
 
@@ -501,6 +529,83 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                 ]))
             widgets["Now Playing"] = WidgetContent(title: "Now Playing", value: "Tidal · West Pier · Paused",
                 face: .playback(track: "Tidal", artist: "West Pier", progress: 0.4, artwork: nil))
+        }
+        if !demo && !testing && panel.ids.contains("Weather") {
+            if forecastSession == nil {
+                let session = ForecastSession(cache: store)
+                forecastSession = session
+                weatherTask = Task { [weak self] in
+                    guard !Task.isCancelled else { return }
+                    await session.enable(.london)
+                    guard !Task.isCancelled else { return }
+                    self?.updateSurface()
+                }
+            }
+            if let forecast = forecastSession?.forecast {
+                let high = Int(forecast.highCelsius.rounded())
+                let formatter = DateFormatter()
+                formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                formatter.setLocalizedDateFormatFromTemplate("EEE")
+                let start = Date.ISO8601FormatStyle().year().month().day()
+                let columns = forecast.highsCelsius.enumerated().compactMap { index, value -> ForecastColumn? in
+                    guard let base = try? start.parse(forecast.date) else { return nil }
+                    let day = formatter.string(from: base.addingTimeInterval(Double(index) * 86400))
+                    return ForecastColumn(day: day, high: Int(value.rounded()), symbol: "thermometer.medium")
+                }
+                let stale = forecastSession?.stale ?? false
+                widgets["Weather"] = WidgetContent(title: "Weather", value: "London · \(high) °C high · \(forecast.date) · \(forecast.attribution)", stale: stale,
+                    face: .weather(temperature: high, days: columns), actions: ["Refresh", "Attribution"], allowStaleActions: true) { [weak self] action in
+                        guard let self, let session = self.forecastSession else { return false }
+                        if action == "Refresh" {
+                            Task { await session.refresh(); self.updateSurface() }
+                            return true
+                        }
+                        NSWorkspace.shared.open(forecast.creditURL)
+                        return true
+                    }
+            } else {
+                widgets["Weather"] = WidgetContent(title: "Weather", value: forecastSession?.city == nil ? "Loading London forecast" : "Forecast unavailable",
+                    actions: forecastSession?.city == nil ? [] : ["Retry"]) { [weak self] _ in
+                        guard let self, let session = self.forecastSession else { return false }
+                        Task { await session.refresh(); self.updateSurface() }; return true
+                    }
+            }
+        } else {
+            weatherTask?.cancel(); weatherTask = nil
+            forecastSession?.disable(); forecastSession = nil
+        }
+        if !demo && !testing && panel.ids.contains("Now Playing") {
+            if musicPlayer == nil { musicPlayer = MusicPlayer() }
+            let current = playbackState
+            let label: String
+            switch current {
+            case .playing: label = "Playing"
+            case .paused: label = "Paused"
+            case .stopped: label = "Stopped"
+            case .denied: label = "Access denied"
+            case .disconnected: label = "Music not running"
+            case .unavailable: label = "Unavailable"
+            }
+            let actionName = current.action.map { $0 == .play ? "Play" : "Pause" }
+            let track = trackSnapshot
+            let artwork = track?.artwork.flatMap(NSImage.init(data:))
+            let summary = track.map { "\($0.track) · \($0.artist) · \(label)" } ?? label
+            widgets["Now Playing"] = WidgetContent(title: "Now Playing", value: summary,
+                face: .playback(track: track?.track ?? "Apple Music", artist: track?.artist ?? label,
+                               progress: track?.progress, artwork: artwork),
+                actions: (actionName.map { [$0] } ?? []) + ["Refresh"]) { [weak self] action in
+                    guard let self, self.playbackTask == nil, self.musicPlayer != nil,
+                          self.playbackState == current else { return false }
+                    self.readPlayback(action == "Refresh" ? nil : current.action)
+                    return true
+                }
+            if !playbackInspected { readPlayback(nil) }
+        } else {
+            playbackTask?.cancel(); playbackTask = nil
+            musicPlayer = nil
+            playbackState = .disconnected
+            trackSnapshot = nil
+            playbackInspected = false
         }
         for id in layout.pinnedApps ?? [] where panel.ids.contains("app:" + id) {
             widgets["app:" + id] = pinnedContent(id)
@@ -569,7 +674,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     @objc private func editDock() {
         show()
         if let pickerWindow { pickerWindow.makeKeyAndOrderFront(nil); return }
-        let providers = demo || testing ? examples : ["Battery"] + (supportsClock ? ["Clock"] : [])
+        let providers = demo || testing ? examples : ["Battery"] + (supportsClock ? ["Clock"] : []) + liveProviders
         let view = WidgetPicker(settings: extensions, providers: providers, choose: { [weak self] id in
             guard let self else { return }
             self.choosing = true
@@ -620,7 +725,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : (supportsClock ? ["Clock"] : []),
+            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : (supportsClock ? ["Clock"] : []) + liveProviders,
                 manageClock: supportsClock, refreshClock: { [weak self] in self?.clock?.refresh() },
                 change: { [weak self] in self?.changeVisibility($0, $1) }, appearance: layout.appearance) { [weak self] value in
                 guard let self else { return }

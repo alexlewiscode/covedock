@@ -18,6 +18,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>CoveDock</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>NSAppleEventsUsageDescription</key><string>CoveDock reads Apple Music playback state when you enable Now Playing, so it can show the current state and offer supported controls.</string>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"

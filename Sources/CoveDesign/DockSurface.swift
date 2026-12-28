@@ -196,9 +196,9 @@ package struct DockSurface: View {
             HStack(spacing: 10) {
                 VStack(spacing: 0) {
                     Text("\(temperature)°").font(.system(size: height * 0.43, weight: .semibold))
-                    Text(content.stale ? "Stale" : "Today").foregroundStyle(.secondary)
+                    Text(content.stale ? "Cached" : "High").foregroundStyle(.secondary)
                 }
-                if !vertical && height > 44 {
+                if !vertical && height > 44 && !days.isEmpty {
                     ForEach(Array(days.prefix(3).enumerated()), id: \.offset) { _, forecast in
                         VStack(spacing: 1) {
                             Text(forecast.day).foregroundStyle(.secondary)

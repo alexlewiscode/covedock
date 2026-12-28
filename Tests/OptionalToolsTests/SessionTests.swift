@@ -72,6 +72,14 @@ import Testing
     #expect(offline.forecast == nil)
 }
 
+@Test func forecastPayloadRejectsMalformedAndBoundsDailyColumns() throws {
+    let decoder = JSONDecoder()
+    let malformed = #"{"city":"london","date":"<huge>","highCelsius":999,"fetched":0}"#.data(using: .utf8)!
+    #expect(throws: (any Error).self) { try decoder.decode(Forecast.self, from: malformed) }
+    let excessive = Forecast(city: .london, date: "2026-01-01", highCelsius: 12, fetched: Date(), highsCelsius: [1, 2, 3, 4])
+    #expect(excessive.highsCelsius.count == 3)
+}
+
 private actor Calls {
     var count = 0
     func start() { count += 1 }
