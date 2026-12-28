@@ -95,6 +95,12 @@ In demo mode, open Settings → Extensions. Hide removes a widget from the panel
 
 The samples illustrate three presentation states. Clock displays local time and offers a Settings action. Weather displays a stale fixture and Battery has no data.
 
+### Adaptive layout
+
+The dock centres its contents and scrolls along the current edge when space runs out. Use a trackpad or choose Focus CoveDock and press Tab or Shift-Tab to reveal each item. Clock shows local time and date from one snapshot. Battery displays a percentage ring and a bolt while charging. A Mac without a battery shows a text fallback.
+
+Choose **Group App Shortcuts** in the menu bar to pack adjacent pinned apps into 2×2 tiles. A separator, spacer or another kind of widget starts a new group. Each app keeps its own name, activation and reorder position. Turn grouping off to restore individual icons. Folder shortcuts use the selected folder’s icon and the same click and details gestures.
+
 ### Clock and pinned applications
 
 The demo clock follows local minute boundaries and updates on timezone, clock, locale and wake notifications. Hide or disable Clock to stop its timer. The separately signed Discovery prototype also aligns normal clock requests to minute boundaries. For live Clock snapshots, build the host and separate sandboxed provider with Xcode 26 and an Apple Development identity. Quit other CoveDock builds first.
@@ -107,7 +113,7 @@ open .build/Clock/CoveDock.app
 
 In CoveDock Settings, choose **Manage System Extensions…**, allow Clock under CoveClock, click Done, then enable Clock. Hide or disable it to stop requests. If Clock shows Unavailable, check the system switch and use Refresh in the widget details. Remove CoveClock.app separately to uninstall. The ordinary build stays independent of signing credentials. The Clock build is for development and has no notarisation.
 
-Choose Pin Application… in the CoveDock menu, then select an app. Open its dock details and choose Open to launch it. CoveDock stores a bundle identifier in the current layout. macOS resolves the installed copy each time, so moving a registered application generally preserves the pin. Applications outside Launch Services registration can appear missing. Use Try Again after reinstalling, or Unpin to remove the shortcut without deleting the app.
+Choose Pin Application… in the CoveDock menu, then select an app. Click the icon or focus it and press Return to launch it. Option-click or press Space for details, including Unpin. Missing shortcuts offer Try Again. CoveDock stores a bundle identifier in the current layout. macOS resolves the installed copy each time, so moving a registered application generally preserves the pin. Applications outside Launch Services registration can appear missing. Use Try Again after reinstalling, or Unpin to remove the shortcut without deleting the app.
 
 ### Folder and Battery previews
 

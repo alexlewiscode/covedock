@@ -40,6 +40,7 @@ package struct Layout: Codable, Equatable, Sendable {
     }
     package var edge: DockEdge
     package var autoHide: Bool
+    package var groupShortcuts: Bool?
     package var pinnedApps: [String]?
     package var folderBookmark: Data?
     package var decorations: [String: Decoration]?
@@ -131,5 +132,22 @@ package enum Decoration: String, Codable, CaseIterable, Sendable {
 extension Layout {
     package static func needsWelcome(in store: UserDefaults) -> Bool {
         !store.bool(forKey: "welcome.completed") && store.data(forKey: "dock.layout") == nil
+    }
+}
+
+extension Layout {
+    /// Group adjacent pins only. A decoration always starts a new group.
+    package static func tileGroups(_ ids: [String], grouped: Bool,
+                                   decorations: [String: Decoration]) -> [[String]] {
+        var result: [[String]] = []
+        for id in ids {
+            if grouped, id.hasPrefix("app:"), decorations[id] == nil,
+               let last = result.last, last.first?.hasPrefix("app:") == true, last.count < 4 {
+                result[result.count - 1].append(id)
+            } else {
+                result.append([id])
+            }
+        }
+        return result
     }
 }

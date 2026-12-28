@@ -18,6 +18,7 @@ final class ClockDriver {
     private var minute: MinuteDriver?
     private var request: Task<Void, Never>?
     private let render: () -> Void
+    private(set) var instant: Date?
     private(set) var value = "Connecting…"
 
     init(render: @escaping () -> Void) {
@@ -29,22 +30,24 @@ final class ClockDriver {
         request?.cancel()
         request = Task { [weak self] in
             do {
-                let text = try await Self.read()
+                let sample = try await Self.read()
                 guard let self, !Task.isCancelled else { return }
-                self.value = text
+                self.instant = Date(timeIntervalSince1970: Double(sample.generatedAt))
+                self.value = sample.value
                 if self.minute == nil {
                     self.minute = MinuteDriver { [weak self] in self?.refresh() }
                 }
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.minute = nil
+                self.instant = nil
                 self.value = "Unavailable"
             }
             self?.render()
         }
     }
 
-    private static func read() async throws -> String {
+    private static func read() async throws -> Snapshot {
         let name = "dev.covedock.clock.extension"
         let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .widget)
         let matches = monitor.identities.filter { $0.bundleIdentifier == name }
@@ -59,7 +62,7 @@ final class ClockDriver {
         let result = try await ProviderCatalog(installed: [id]).snapshot(for: id, layout: layout, allowedActions: []) {
             try child.makeXPCConnection()
         }
-        return result.value
+        return result
     }
 
     isolated deinit { request?.cancel() }

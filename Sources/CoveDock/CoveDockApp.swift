@@ -18,6 +18,7 @@ private final class DockPanel: NSPanel {
     var interaction = WidgetInteraction()
     var ids: [String] = []
     var commit: ((String, String) -> Void)?
+    var launch: ((String) -> Bool)?
     private var dragged = false
     var dragChanged: (() -> Void)?
 
@@ -43,7 +44,9 @@ private final class DockPanel: NSPanel {
             if let source, let destination = interaction.hit(point), destination != source {
                 commit?(source, destination)
             } else if !dragged, let source, interaction.hit(point) == source {
-                interaction.expanded = source
+                if event.modifierFlags.contains(.option) || launch?(source) != true {
+                    interaction.expanded = source
+                }
             }
             dragChanged?()
             return
@@ -53,7 +56,9 @@ private final class DockPanel: NSPanel {
                 return
             }
             if [36, 49, 76].contains(event.keyCode), let selected = interaction.selected {
-                interaction.expanded = selected
+                if event.keyCode == 49 || launch?(selected) != true {
+                    interaction.expanded = selected
+                }
                 return
             }
             if event.keyCode == 48 {
@@ -158,6 +163,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     private var power: PowerMonitor?
     private var folderUnavailable = false
+    private var folderIcon: NSImage?
 
     @objc private func toggleBattery() {
         layout.setVisibility(panel.ids.contains("Battery") ? .disabled : .visible, for: "Battery")
@@ -175,17 +181,30 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             layout.folderBookmark = try FolderBookmark.make(url)
             layout.setVisibility(.visible, for: "Folder")
             folderUnavailable = false
+            folderIcon = nil
             applyPins()
         } catch { NSAlert(error: error).runModal() }
     }
 
     private func folderContent() -> WidgetContent {
-        WidgetContent(title: "Folder", value: folderUnavailable ? "Choose again" : "Finder",
-                      actions: folderUnavailable ? ["Choose Again…", "Remove"] : ["Open", "Remove"]) { [weak self] action in
+        if folderIcon == nil, !folderUnavailable, let data = layout.folderBookmark {
+            do {
+                try FolderBookmark.access(data, renew: {
+                    self.layout.folderBookmark = $0
+                    if !self.testing { self.layout.save(to: self.store) }
+                }, open: { url in
+                    self.folderIcon = NSWorkspace.shared.icon(forFile: url.path)
+                    return true
+                })
+            } catch { folderUnavailable = true }
+        }
+        return WidgetContent(title: "Folder", value: folderUnavailable ? "Choose again" : "Finder",
+                      face: .shortcut(folderUnavailable ? nil : folderIcon), actions: folderUnavailable ? ["Choose Again…", "Remove"] : ["Open", "Remove"]) { [weak self] action in
             guard let self, let data = self.layout.folderBookmark else { return false }
             self.panel.interaction.expanded = nil
             switch action {
             case "Remove":
+                self.folderIcon = nil
                 self.layout.folderBookmark = nil
                 self.layout.decorations?["Folder"] = nil
                 self.layout.setVisibility(.disabled, for: "Folder")
@@ -251,6 +270,12 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         panel.dragChanged = { [weak self] in self?.evaluate() }
+        panel.launch = { [weak self] id in
+            guard let self, self.panel.ids.contains(id) else { return false }
+            if id == "Folder" { return self.folderContent().perform("Open") }
+            guard id.hasPrefix("app:") else { return false }
+            return self.pinnedContent(String(id.dropFirst(4))).perform("Open")
+        }
         panel.commit = { [weak self] source, target in self?.reorder(source, target) }
         panel.title = "CoveDock"
         panel.selectEdge = { [weak self] in self?.place($0) }
@@ -313,11 +338,17 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             _ = add(panel.ids.contains("Battery") ? "Remove Battery" : "Add Battery", #selector(toggleBattery))
         }
         _ = add("Pin Application…", #selector(chooseApplication))
+        add("Group App Shortcuts", #selector(toggleGroups)).state = layout.groupShortcuts == true ? .on : .off
         for id in layout.pinnedApps ?? [] {
             add("Unpin " + id, #selector(unpin(_:))).representedObject = id
         }
         _ = add("Settings…", #selector(openSettings))
         menu.addItem(withTitle: "Quit CoveDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    @objc private func toggleGroups() {
+        layout.groupShortcuts = layout.groupShortcuts != true
+        applyPins()
     }
 
     @objc private func chooseApplication() {
@@ -348,6 +379,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let url = PinnedApplication.resolve(id)
         let title = url?.deletingPathExtension().lastPathComponent ?? id
         return WidgetContent(title: title, value: url == nil ? "Missing" : "Application",
+                             face: .shortcut(url.map { NSWorkspace.shared.icon(forFile: $0.path) }),
                              actions: [url == nil ? "Try Again" : "Open", "Unpin"]) { [weak self] action in
             guard let self, self.panel.ids.contains("app:" + id) else { return false }
             self.panel.interaction.expanded = nil
@@ -399,8 +431,17 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private func reorder(_ source: String, _ target: String) {
         guard layout.move(source, to: target, visible: panel.ids) else { return }
         if !testing { layout.save(to: store) }
-        let host = panel.contentView?.subviews.first as? NSHostingView<DockSurface>
-        host?.rootView = surface()
+        updateSurface()
+    }
+
+    private func updateSurface() {
+        guard let host = panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
+        host.rootView = surface()
+        let size = NSHostingView(rootView: host.rootView).fittingSize
+        if size != contentSize {
+            contentSize = size
+            reposition()
+        }
     }
 
     private func surface() -> DockSurface {
@@ -411,21 +452,21 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         if !demo && !testing && panel.ids.contains("Battery") {
             if power == nil {
                 power = PowerMonitor { [weak self] in
-                    guard let self, let host = self.panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
-                    host.rootView = self.surface()
+                    self?.updateSurface()
                 }
             }
-            widgets["Battery"] = WidgetContent(title: "Battery", value: BatteryReading.label(.current()))
+            let battery = BatteryReading.current()
+            widgets["Battery"] = WidgetContent(title: "Battery", value: BatteryReading.label(battery),
+                face: battery.map { .battery(percent: $0.percent, charging: $0.charging) } ?? .text)
         } else { power = nil }
         if supportsClock && panel.ids.contains("Clock") {
             if clock == nil {
                 clock = ClockDriver { [weak self] in
-                    guard let self, let host = self.panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
-                    host.rootView = self.surface()
+                    self?.updateSurface()
                 }
             }
             widgets["Clock"] = WidgetContent(title: "Clock", value: clock?.value ?? "Unavailable",
-                                             actions: ["Refresh", "Settings…"]) { [weak self] action in
+                                             face: clock?.instant.map(TileFace.clock) ?? .text, actions: ["Refresh", "Settings…"]) { [weak self] action in
                 guard let self, let clock = self.clock else { return false }
                 self.panel.interaction.expanded = nil
                 if action == "Refresh" { clock.refresh() } else { self.openSettings() }
@@ -436,23 +477,27 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             if demo && panel.ids.contains("Clock") {
                 if minuteDriver == nil {
                     minuteDriver = MinuteDriver { [weak self] in
-                        guard let self, let host = self.panel.contentView?.subviews.first as? NSHostingView<DockSurface> else { return }
-                        host.rootView = self.surface()
+                        self?.updateSurface()
                     }
                 }
             } else { minuteDriver = nil }
-            widgets["Clock"] = WidgetContent(title: "Clock", value: MinuteClock.text(at: Date()), actions: ["Settings…"]) { [weak self] _ in
+            let now = Date()
+            widgets["Clock"] = WidgetContent(title: "Clock", value: MinuteClock.text(at: now), face: .clock(now), actions: ["Settings…"]) { [weak self] _ in
                 guard let self, self.panel.ids.contains("Clock") else { return false }
                 self.panel.interaction.expanded = nil
                 self.openSettings()
                 return true
+            }
+            if testing && layout.groupShortcuts == true {
+                widgets["Battery"] = WidgetContent(title: "Battery", value: "57% · Charging",
+                    face: .battery(percent: 57, charging: true))
             }
             widgets["Weather"] = WidgetContent(title: "Weather", value: "18 °C", stale: true)
         }
         for id in layout.pinnedApps ?? [] where panel.ids.contains("app:" + id) {
             widgets["app:" + id] = pinnedContent(id)
         }
-        return DockSurface(state: snapshot, decorations: layout.decorations ?? [:], widgets: widgets, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
+        return DockSurface(state: snapshot, grouped: layout.groupShortcuts == true, decorations: layout.decorations ?? [:], widgets: widgets, mode: layout.mode, vertical: edge.vertical, appearance: layout.appearance,
             interaction: panel.interaction, onMove: { [weak self] source, target in
                 self?.reorder(source, target)
             }, onDetails: { [weak self] open in
@@ -728,6 +773,57 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             }
         }
         print("PASS: keyboard reorder and stable hover bounds on both axes and modes")
+        for mode in SurfaceMode.allCases {
+            for side in DockEdge.allCases {
+                for count in [1, 5, 15] {
+                    layout = Layout()
+                    layout.mode = mode
+                    layout.appearance.size = .extraLarge
+                    for i in 0..<count { layout.pin("dev.covedock.fixture.\(i)") }
+                    place(side)
+                    focus()
+                    // Force overflow even on a large desktop.
+                    let area = CGRect(origin: panel.frame.origin, size: CGSize(width: 350, height: 350))
+                    panel.setFrame(side.frame(in: area, size: contentSize), display: true)
+                    try? await Task.sleep(for: .milliseconds(50))
+                    sendKey(9, code: 48, flags: .shift)
+                    try? await Task.sleep(for: .milliseconds(150))
+                    let last = panel.ids.last!
+                    let rect = panel.interaction.bounds(for: last) ?? .zero
+                    let center = CGPoint(x: rect.midX, y: rect.midY)
+                    precondition(panel.ids.count == count && panel.interaction.selected == last)
+                    precondition(!rect.isEmpty && panel.contentView!.bounds.contains(center)
+                        && panel.interaction.hit(center) == last, "Overflow \(mode) \(side) \(count) \(rect) \(panel.frame)")
+                    panel.orderOut(nil)
+                }
+            }
+        }
+        print("PASS: focus and hit testing for 1, 5 and 15 pins on every edge and both modes")
+        layout = Layout()
+        layout.appearance.size = .extraLarge
+        layout.groupShortcuts = true
+        layout.setVisibility(.visible, for: "Clock")
+        for app in ["com.apple.Safari", "com.apple.Music", "com.apple.finder", "com.apple.calculator"] {
+            layout.pin(app)
+        }
+        layout.setVisibility(.visible, for: "Battery")
+        for side in [DockEdge.bottom, .right] {
+            place(side)
+            focus()
+            try? await Task.sleep(for: .milliseconds(150))
+            for id in panel.ids where id.hasPrefix("app:") {
+                let frame = panel.interaction.bounds(for: id) ?? .zero
+                precondition(frame.width == 30 && frame.height == 30)
+                precondition(panel.interaction.hit(CGPoint(x: frame.midX, y: frame.midY)) == id)
+                panel.interaction.selected = id
+                sendKey(32, code: 49)
+                precondition(panel.interaction.expanded == id)
+                sendKey(27, code: 53)
+            }
+            precondition(power == nil && minuteDriver == nil && clock == nil)
+            panel.orderOut(nil)
+        }
+        print("PASS: grouped shortcut hit targets and Space details on both axes")
         NSApp.terminate(nil)
     }
 }
