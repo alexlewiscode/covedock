@@ -264,6 +264,36 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private let panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
     private var item: NSStatusItem?
+    private let quickPanel = NSPopover()
+
+    @objc private func toggleQuickPanel(_ sender: NSStatusBarButton) {
+        if quickPanel.isShown { quickPanel.performClose(nil); return }
+        let menu = NSMenu()
+        menu.delegate = self
+        let track = musicPlayer == nil ? nil : trackSnapshot
+        let state = playbackState
+        let view = QuickPanel(visible: panel.isVisible, automatic: autoHide,
+                              title: track?.track, artist: track?.artist,
+                              playback: state.action.map { $0 == .play ? "Play" : "Pause" }) { [weak self] command in
+            guard let self else { return }
+            self.quickPanel.performClose(nil)
+            switch command {
+            case .toggle: self.toggle()
+            case .focus: self.focus()
+            case .edit: self.editDock()
+            case .automatic: self.toggleAutoHide()
+            case .settings: self.openSettings()
+            case .more:
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
+            case .media:
+                guard self.musicPlayer != nil, self.playbackState == state, let action = state.action else { return }
+                self.readPlayback(action)
+            }
+        }
+        quickPanel.behavior = .transient
+        quickPanel.contentViewController = NSHostingController(rootView: view)
+        quickPanel.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+    }
     private var edge = DockEdge.bottom
     private var contentSize = CGSize.zero
     private var displayFrame: CGRect?
@@ -312,9 +342,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.button?.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled",
                                        accessibilityDescription: "CoveDock")
-        let menu = NSMenu()
-        menu.delegate = self
-        status.menu = menu
+        status.button?.target = self
+        status.button?.action = #selector(toggleQuickPanel(_:))
         item = status
         if !demo && Layout.needsWelcome(in: store) { welcome() }
         autoHide = layout.autoHide || CommandLine.arguments.contains("--auto-hide")
@@ -445,6 +474,10 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 
     @objc private func changeMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = SurfaceMode(rawValue: raw) else { return }
+        setMode(mode)
+    }
+
+    private func setMode(_ mode: SurfaceMode) {
         layout.mode = mode
         if !testing { layout.save(to: store) }
         detailsOpen = false
@@ -770,7 +803,13 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         if settingsWindow == nil {
             let settings = LoginSettings(extensions: extensions, providers: demo ? examples : ["Battery"] + (supportsClock ? ["Clock"] : []) + liveProviders,
                 manageClock: supportsClock, refreshClock: { [weak self] in self?.clock?.refresh() },
-                change: { [weak self] in self?.changeVisibility($0, $1) }, appearance: layout.appearance) { [weak self] value in
+                change: { [weak self] in self?.changeVisibility($0, $1) },
+                moveDock: { [weak self] edge in self?.place(edge); self?.show() },
+                setMode: { [weak self] mode in self?.setMode(mode) },
+                setAutoHide: { [weak self] enabled in
+                    guard let self, self.autoHide != enabled else { return }
+                    self.toggleAutoHide()
+                }) { [weak self] value in
                 guard let self else { return }
                 self.layout.appearance = value
                 if !self.testing { self.layout.save(to: self.store) }
@@ -1103,5 +1142,58 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         first?.close()
         print("PASS: resizable Settings reuses the same window")
         NSApp.terminate(nil)
+    }
+}
+
+private struct QuickPanel: View {
+    enum Command { case toggle, focus, edit, automatic, settings, more, media }
+    let visible: Bool
+    let automatic: Bool
+    let title: String?
+    let artist: String?
+    let playback: String?
+    let perform: (Command) -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let title {
+                HStack {
+                    Image(systemName: "music.note").font(.title2)
+                    VStack(alignment: .leading) {
+                        Text(title).bold()
+                        Text(artist ?? "").foregroundStyle(.secondary)
+                    }.lineLimit(1)
+                    Spacer()
+                    if let playback { Button(playback) { perform(.media) } }
+                }.padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 18))
+            }
+            HStack(spacing: 8) {
+                tile(visible ? "Hide" : "Show", visible ? "eye.slash" : "eye", .toggle)
+                tile("Focus", "scope", .focus)
+                tile("Edit Dock", "square.and.pencil", .edit)
+            }
+            HStack(spacing: 8) {
+                tile("Auto-hide", "rectangle.bottomthird.inset.filled", .automatic, active: automatic)
+                    .frame(width: 184).accessibilityValue(automatic ? "On" : "Off")
+                tile("Settings", "gearshape", .settings)
+            }
+            HStack {
+                Text("CoveDock").font(.headline)
+                Spacer()
+                Button("More…") { perform(.more) }
+            }.padding(.horizontal, 6)
+        }.frame(width: 280).padding(14)
+    }
+
+    private func tile(_ title: String, _ symbol: String, _ command: Command, active: Bool = false) -> some View {
+        Button { perform(command) } label: {
+            VStack(spacing: 7) {
+                Image(systemName: symbol).font(.title2)
+                Text(title).font(.callout)
+            }.frame(maxWidth: .infinity).frame(height: 84)
+                .foregroundStyle(active ? Color.accentColor : .primary)
+                .background(active ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07),
+                            in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(.plain)
     }
 }

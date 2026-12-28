@@ -46,7 +46,7 @@ open .build/CoveDock.app
 
 The smoke test cycles the floating panel through all four edges in a graphical login session, checks keyboard entry and dismissal, then exits. Run it with the macOS Dock visible and again with automatic hiding enabled and the Dock tucked away. The panel should stay 12 points inside the visible frame on each edge.
 
-Opening the app places a rail at the bottom, behind ordinary windows. macOS does not give CoveDock a writable workspace inset. Overlapping windows cover the rail and receive clicks normally. Pause at the centre of its screen edge to bring it forward temporarily, or use **Focus CoveDock** from the menu bar. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Choose **Unified** for one continuous surface or **Islands** for separate groups. Both use the same widget order. Grouping, edge selection and auto-hide are saved across launches. Existing layouts default to Unified. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
+Opening the app places a rail at the bottom, behind ordinary windows. macOS does not give CoveDock a writable workspace inset. Overlapping windows cover the rail and receive clicks normally. Pause at the centre of its screen edge to bring it forward temporarily, or use **Focus CoveDock** from the menu bar. Click the CoveDock menu bar icon for Show or Hide, Focus, Edit Dock, Auto-hide and Settings. More… retains the full menu including Quit. A media card appears when an enabled player has supplied a track. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Choose **Unified** for one continuous surface or **Islands** for separate groups. Both use the same widget order. Grouping, edge selection and auto-hide are saved across launches. Existing layouts default to Unified. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
 
 This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
 
@@ -94,7 +94,7 @@ In demo mode, use the menu bar’s Add and Remove commands to change the samples
 
 ### Appearance
 
-Open Settings from the menu bar to adjust widget size and spacing. Changes apply immediately. Reset Appearance restores standard widget size and 10-point spacing while keeping the layout mode, edge, auto-hide and widget list. Use the demo to preview size changes when no providers are installed.
+Open Settings → Dock for the edge, auto-hide and Unified or Islands previews. Use Appearance to adjust widget size and spacing. Changes apply immediately. Reset Appearance restores standard widget size and 10-point spacing while keeping the layout mode, edge, auto-hide and widget list. Use the demo to preview size changes when no providers are installed.
 
 ### Extension settings preview
 
