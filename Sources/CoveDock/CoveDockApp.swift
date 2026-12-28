@@ -1147,13 +1147,19 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
 }
 
 private struct QuickPanel: View {
-    enum Command { case toggle, focus, edit, automatic, settings, more, media }
+    enum Command: Hashable { case toggle, focus, edit, automatic, settings, more, media }
     let visible: Bool
     let automatic: Bool
     let title: String?
     let artist: String?
     let playback: String?
     let perform: (Command) -> Void
+    @FocusState private var focused: Command?
+
+    private var commands: [Command] {
+        let tiles: [Command] = [.toggle, .focus, .edit, .automatic, .settings, .more]
+        return title != nil && playback != nil ? [.media] + tiles : tiles
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -1165,7 +1171,7 @@ private struct QuickPanel: View {
                         Text(artist ?? "").foregroundStyle(.secondary)
                     }.lineLimit(1)
                     Spacer()
-                    if let playback { Button(playback) { perform(.media) } }
+                    if let playback { Button(playback) { perform(.media) }.focusable().focused($focused, equals: .media) }
                 }.padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 18))
             }
             HStack(spacing: 8) {
@@ -1181,9 +1187,21 @@ private struct QuickPanel: View {
             HStack {
                 Text("CoveDock").font(.headline)
                 Spacer()
-                Button("More…") { perform(.more) }
+                Button("More…") { perform(.more) }.focusable().focused($focused, equals: .more)
             }.padding(.horizontal, 6)
         }.frame(width: 280).padding(14)
+        .onAppear { focused = .toggle }
+        .onKeyPress(keys: [.tab, .leftArrow, .rightArrow, .upArrow, .downArrow]) { key in
+            let reverse = key.modifiers.contains(.shift) || key.key == .leftArrow || key.key == .upArrow
+            let index = focused.flatMap { commands.firstIndex(of: $0) } ?? 0
+            focused = commands[(index + (reverse ? -1 : 1) + commands.count) % commands.count]
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard let focused else { return .ignored }
+            perform(focused)
+            return .handled
+        }
     }
 
     private func tile(_ title: String, _ symbol: String, _ command: Command, active: Bool = false) -> some View {
@@ -1196,5 +1214,6 @@ private struct QuickPanel: View {
                 .background(active ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07),
                             in: RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(.plain).accessibilityLabel(title)
+            .focusable().focused($focused, equals: command)
     }
 }
