@@ -31,6 +31,11 @@ private final class DockPanel: NSPanel {
         switch event.type {
         case .leftMouseDown:
             if let id = interaction.hit(point) {
+                if interaction.remove != nil, let bounds = interaction.bounds(for: id),
+                   point.x < bounds.minX + 22, point.y < bounds.minY + 22 {
+                    super.sendEvent(event)
+                    return
+                }
                 dragged = false
                 interaction.source = id
                 dragChanged?()
@@ -55,6 +60,10 @@ private final class DockPanel: NSPanel {
         case .keyDown where !ids.isEmpty:
             if event.keyCode == 53, interaction.expanded != nil {
                 interaction.expanded = nil
+                return
+            }
+            if event.keyCode == 51, let selected = interaction.selected, let remove = interaction.remove {
+                remove(selected)
                 return
             }
             if [36, 49, 76].contains(event.keyCode), let selected = interaction.selected {
@@ -321,6 +330,9 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         }
         _ = add(panel.isVisible ? "Hide CoveDock" : "Show CoveDock", #selector(toggle))
         _ = add("Edit Dock…", #selector(editDock))
+        if let removedTile, layout.visibility(of: removedTile.id) == .hidden {
+            _ = add("Undo Remove from Dock", #selector(restoreTile))
+        }
         _ = add("Focus CoveDock (arrow keys)", #selector(focus))
         add("Auto-hide CoveDock", #selector(toggleAutoHide)).state = autoHide ? .on : .off
         menu.addItem(.separator())
@@ -423,7 +435,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     private func changeVisibility(_ id: String, _ value: CoveCore.Layout.Visibility) {
-        guard ((demo || testing) && examples.contains(id)) || (supportsClock && id == "Clock") || (!demo && !testing && liveProviders.contains(id)) else { return }
+        guard ((demo || testing) && examples.contains(id)) || (supportsClock && id == "Clock") || (!demo && !testing && (id == "Battery" || liveProviders.contains(id))) else { return }
         layout.setVisibility(value, for: id)
         if !testing { layout.save(to: store) }
         place(edge)
@@ -498,7 +510,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                                              face: clock?.instant.map(TileFace.clock) ?? .text, actions: ["Refresh", "Settings…"]) { [weak self] action in
                 guard let self, let clock = self.clock else { return false }
                 self.panel.interaction.expanded = nil
-                if action == "Refresh" { clock.refresh() } else { self.openSettings() }
+                if action == "Refresh" { clock.refresh() } else { self.openClockSettings() }
                 return true
             }
         } else { clock = nil }
@@ -514,7 +526,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             widgets["Clock"] = WidgetContent(title: "Clock", value: MinuteClock.text(at: now), face: .clock(now), actions: ["Settings…"]) { [weak self] _ in
                 guard let self, self.panel.ids.contains("Clock") else { return false }
                 self.panel.interaction.expanded = nil
-                self.openSettings()
+                self.openClockSettings()
                 return true
             }
             if testing && layout.groupShortcuts == true {
@@ -627,6 +639,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         edge = selection
         detailsOpen = false
         panel.interaction = WidgetInteraction()
+        configureEditing()
         let view = NSHostingView(rootView: surface())
         contentSize = view.fittingSize
         view.sizingOptions = []
@@ -667,6 +680,27 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         layout.save(to: store)
     }
 
+    private var removedTile: (id: String, index: Int)?
+
+    private func configureEditing() {
+        panel.interaction.remove = nil
+        guard pickerWindow != nil else { return }
+        panel.interaction.remove = { [weak self] id in
+            guard let self, let index = self.layout.widgetIDs.firstIndex(of: id) else { return }
+            self.removedTile = (id, index)
+            self.layout.setVisibility(.hidden, for: id)
+            self.applyPins()
+        }
+    }
+
+    @objc private func restoreTile() {
+        guard let removedTile else { return }
+        self.removedTile = nil
+        guard layout.visibility(of: removedTile.id) == .hidden else { return }
+        layout.widgetIDs.insert(removedTile.id, at: min(removedTile.index, layout.widgetIDs.count))
+        applyPins()
+    }
+
     private var pickerWindow: NSPanel?
     private var dismissal: NSObjectProtocol?
     private var choosing = false
@@ -698,13 +732,14 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         host.sizingOptions = []
         window.contentView = host
         pickerWindow = window
+        configureEditing()
         panel.addChildWindow(window, ordered: .above)
         reposition()
         dismissal = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
             object: window, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, !self.choosing, let picker = self.pickerWindow,
-                      !picker.isKeyWindow, picker.attachedSheet == nil else { return }
+                      !picker.isKeyWindow, !self.panel.isKeyWindow, picker.attachedSheet == nil else { return }
                 self.closePicker()
             }
         }
@@ -718,14 +753,20 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         dismissal = nil
         guard let window = pickerWindow else { return }
         pickerWindow = nil
+        configureEditing()
         panel.removeChildWindow(window)
         window.orderOut(nil)
         evaluate()
     }
 
+    private func openClockSettings() {
+        extensions.requestedWidget = "Clock"
+        openSettings()
+    }
+
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : (supportsClock ? ["Clock"] : []) + liveProviders,
+            let settings = LoginSettings(extensions: extensions, providers: demo ? examples : ["Battery"] + (supportsClock ? ["Clock"] : []) + liveProviders,
                 manageClock: supportsClock, refreshClock: { [weak self] in self?.clock?.refresh() },
                 change: { [weak self] in self?.changeVisibility($0, $1) }, appearance: layout.appearance) { [weak self] value in
                 guard let self else { return }
@@ -735,6 +776,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                 self.show()
             }
             let window = NSWindow(contentViewController: NSHostingController(rootView: settings))
+            window.styleMask.insert(.resizable)
+            window.setContentSize(NSSize(width: 960, height: 660))
             window.title = "CoveDock Settings"
             window.isReleasedWhenClosed = false
             window.center()
@@ -956,11 +999,21 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                     let area = CGRect(origin: panel.frame.origin, size: CGSize(width: 350, height: 350))
                     panel.setFrame(side.frame(in: area, size: contentSize), display: true)
                     try? await Task.sleep(for: .milliseconds(50))
-                    sendKey(9, code: 48, flags: .shift)
-                    try? await Task.sleep(for: .milliseconds(150))
+                    // External activation clears selection in resignKey. Restart this
+                    // gesture only if focus was interrupted during the scroll.
+                    for _ in 0..<3 {
+                        panel.makeKey()
+                        precondition(panel.isKeyWindow)
+                        sendKey(9, code: 48, flags: .shift)
+                        try? await Task.sleep(for: .milliseconds(150))
+                        if panel.isKeyWindow || panel.interaction.selected != nil { break }
+                    }
                     let last = panel.ids.last!
                     let rect = panel.interaction.bounds(for: last) ?? .zero
                     let center = CGPoint(x: rect.midX, y: rect.midY)
+                    if panel.ids.count != count || panel.interaction.selected != last {
+                        print("Focus mismatch", mode, side, count, panel.ids.count, panel.interaction.selected ?? "nil", panel.isKeyWindow, NSApp.isActive)
+                    }
                     precondition(panel.ids.count == count && panel.interaction.selected == last)
                     precondition(!rect.isEmpty && panel.contentView!.bounds.contains(center)
                         && panel.interaction.hit(center) == last, "Overflow \(mode) \(side) \(count) \(rect) \(panel.frame)")
@@ -1005,11 +1058,26 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             precondition(panel.screen?.visibleFrame.contains(pickerWindow.frame) == true)
             changeVisibility("Weather", .visible)
             precondition(pickerWindow.isVisible && panel.ids == ["Weather"])
+            panel.interaction.selected = "Weather"
+            sendKey(127, code: 51)
+            precondition(panel.ids.isEmpty && layout.visibility(of: "Weather") == .hidden)
+            restoreTile()
+            precondition(panel.ids == ["Weather"])
             changeVisibility("Weather", .disabled)
             closePicker()
+            precondition(panel.interaction.remove == nil)
             precondition(power == nil && minuteDriver == nil && clock == nil)
         }
-        print("PASS: inward picker and in-place changes on every edge")
+        print("PASS: inward picker, removal and undo on every edge")
+        openSettings()
+        let first = settingsWindow
+        precondition(first?.isVisible == true && first?.styleMask.contains(.resizable) == true)
+        first?.setContentSize(NSSize(width: 780, height: 565))
+        first?.close()
+        openSettings()
+        precondition(first === settingsWindow && first?.isVisible == true)
+        first?.close()
+        print("PASS: resizable Settings reuses the same window")
         NSApp.terminate(nil)
     }
 }

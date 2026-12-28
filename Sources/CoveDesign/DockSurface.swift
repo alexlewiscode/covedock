@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor @Observable
 package final class WidgetInteraction {
     package init() {}
+    package var remove: ((String) -> Void)?
     package var expanded: String?
     package var hovered: String?
     package var selected: String?
@@ -283,6 +284,17 @@ package struct DockSurface: View {
             if !content.perform("Open") { interaction.expanded = id }
         }
         .accessibilityAction(named: "Details") { interaction.expanded = id }
+        .overlay(alignment: .topLeading) {
+            if let remove = interaction.remove {
+                Button { remove(id) } label: {
+                    Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .red).font(.system(size: 17))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove " + content.title + " from dock")
+            }
+        }
         .popover(isPresented: Binding(
             get: { interaction.expanded == id },
             set: { if !$0 && interaction.expanded == id { interaction.expanded = nil } }
