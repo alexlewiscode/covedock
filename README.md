@@ -46,7 +46,7 @@ open .build/CoveDock.app
 
 The smoke test cycles the floating panel through all four edges in a graphical login session, checks keyboard entry and dismissal, then exits. Run it with the macOS Dock visible and again with automatic hiding enabled and the Dock tucked away. The panel should stay 12 points inside the visible frame on each edge.
 
-Opening the app shows a floating panel at the bottom. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Choose **Unified** for one continuous surface or **Islands** for separate groups. Both use the same widget order. Grouping, edge selection and auto-hide are saved across launches. Existing layouts default to Unified. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
+Opening the app places a rail at the bottom, behind ordinary windows. macOS does not give CoveDock a writable workspace inset. Overlapping windows cover the rail and receive clicks normally. Pause at the centre of its screen edge to bring it forward temporarily, or use **Focus CoveDock** from the menu bar. Use the CoveDock menu bar icon to show, hide, change edge or quit. Choose **Focus CoveDock** to move the panel with arrow keys. Escape dismisses it. Choose **Unified** for one continuous surface or **Islands** for separate groups. Both use the same widget order. Grouping, edge selection and auto-hide are saved across launches. Existing layouts default to Unified. Choose **Show CoveDock** to recover a hidden panel. It stays visible until the pointer enters and leaves it.
 
 This development bundle uses no distribution credentials. The host starts with an empty provider catalog and performs no live discovery. The [signed extension experiment](Prototypes/Discovery/README.md) remains separate.
 
@@ -71,9 +71,9 @@ Licensed under the [Apache License 2.0](LICENSE).
 
 ## Display changes and auto-hide
 
-CoveDock keeps one panel across Spaces, including full-screen Spaces where macOS allows auxiliary windows. It stays on its launch display until that display disconnects, then falls back to the primary display. To check this, launch on a secondary display, switch Spaces, unplug it and confirm the same panel remains reachable on the primary display.
+CoveDock keeps one panel across Spaces, with full-screen auxiliary behaviour disabled. It stays on its launch display until that display disconnects, then falls back to the primary display. To check this, launch on a secondary display, switch Spaces, unplug it and confirm the same panel remains reachable on the primary display.
 
-**Auto-hide CoveDock** is off by default. When enabled, pause for 220 ms near the centre of the selected physical edge. The trigger extends across the gap to the panel, including any space reserved by the macOS Dock. The strip spans the panel’s width or height. Moving away starts a 500 ms dismissal delay. Try a quick crossing, then a deliberate pause. Open the information popover and move away to confirm it stays visible. Close the popover and move away to hide the panel. Disabling auto-hide removes both mouse movement monitors.
+**Auto-hide CoveDock** is off by default. When enabled, pause for 220 ms near the centre of the selected physical edge. The trigger extends across the gap to the panel, including any space reserved by the macOS Dock. The strip spans the panel’s width or height. Moving away starts a 500 ms dismissal delay. Try a quick crossing, then a deliberate pause. Open the information popover and move away to confirm it stays visible. Close the popover and move away to hide the panel. With auto-hide off, the same event-driven pointer monitors allow temporary reveal behind overlapping windows. Moving away lowers the rail after 500 ms instead of hiding it. No keyboard monitor, screen recording or Accessibility access is needed.
 
 ## Preferences and login
 
