@@ -10,6 +10,24 @@ See the [distribution rehearsal](Documentation/Distribution.md) for signing, not
 
 ## Build from source
 
+### Develop in Xcode
+
+Open [CoveDock.xcodeproj](CoveDock.xcodeproj/project.pbxproj) from Finder with Xcode 26. Select **My Mac** and one of the shared schemes.
+
+| Scheme | Run with ⌘R |
+| --- | --- |
+| Demo | Preview sample widgets in a separate preferences suite without signing into a developer account. |
+| Host | Run the menu bar app with the gallery and native extension point. |
+| Clock | Run the separate CoveClock app containing the sandboxed Clock extension. |
+
+Use ⌘U to run the test suite. Open `CoveDesign → DockStudy.swift` in the canvas for synthetic five-tile designs. These previews require no provider access. The Xcode targets share files with the Swift package. When adding a file, check its target membership in Xcode as well as SwiftPM.
+
+For live Clock debugging, use Apple Development signing with the same local team on CoveDock, CoveClock and Clock. Keep personal settings out of commits. Run Clock first and leave the containing app installed, then run Host. Allow Clock under Manage System Extensions and enable the widget in Settings. Use Debug → Attach to Process by PID or Name and wait for Clock before requesting a refresh.
+
+If two Clock entries appear, disable the older copy and quit old development builds. Keep only one registered copy of CoveClock, relaunch Host and refresh. The host rejects ambiguous provider identities. Run `Scripts/check-xcode.sh` to verify clean tests, schemes, resources and extension binding without a development identity.
+
+### Build from Terminal
+
 Use macOS 26 or later with Xcode 26 and Swift 6.2 or newer. From the repository root, run
 
 ```sh

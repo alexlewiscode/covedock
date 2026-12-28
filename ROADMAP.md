@@ -103,3 +103,7 @@ Help independent developers build, test and share extensions.
 - [#58 Validate gallery metadata](https://github.com/alexlewiscode/covedock/issues/58)
 - [#59 Browse compatible extensions](https://github.com/alexlewiscode/covedock/issues/59)
 - [#60 Document accessible widget examples](https://github.com/alexlewiscode/covedock/issues/60)
+
+## [M8 — Dock, menu bar and Settings redesign](https://github.com/alexlewiscode/covedock/milestone/9)
+
+Start with shared Xcode schemes and the glass design system (#92–#93). Follow with mixed-width tiles and live cards (#94–#96), the picker and editing (#97–#98), Settings and menu bar controls (#99–#101), then verify accessibility, layout and resource use (#102).

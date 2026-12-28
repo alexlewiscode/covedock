@@ -25,6 +25,8 @@ jobs:
         run: ./Scripts/build-clock.sh
       - name: Run unit tests
         run: swift test
+      - name: Verify shared Xcode schemes and extension binding
+        run: Scripts/check-xcode.sh
       - name: Verify standalone widget and compatibility fixtures
         run: |
           Scripts/export-starter.sh "$RUNNER_TEMP/Starter"

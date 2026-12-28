@@ -1,27 +1,6 @@
 import CoveCore
 import SwiftUI
 
-private struct Chrome: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    let enabled: Bool
-
-    @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        if !enabled {
-            content
-        } else if reduceTransparency || contrast == .increased {
-            content
-                .background(Color(nsColor: .windowBackgroundColor), in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.9 : 0.35),
-                                            lineWidth: contrast == .increased ? 2 : 1)
-                    .allowsHitTesting(false))
-        } else {
-            content.glassEffect(.regular, in: shape)
-        }
-    }
-}
-
 @MainActor @Observable
 package final class WidgetInteraction {
     package init() {}
@@ -76,7 +55,7 @@ package struct DockSurface: View {
             .frame(minHeight: 44)
             .padding(.horizontal, mode == .islands ? 12 : 0)
             .padding(.vertical, mode == .islands ? 4 : 0)
-            .modifier(Chrome(enabled: mode == .islands))
+            .modifier(DockRail(enabled: mode == .islands))
     }
 
     package var body: some View {
@@ -123,7 +102,7 @@ package struct DockSurface: View {
                 .accessibilityLabel("Panel information")
                 .help("Panel information")
                 .padding(mode == .islands ? 4 : 0)
-                .modifier(Chrome(enabled: mode == .islands))
+                .modifier(DockRail(enabled: mode == .islands))
                 .popover(isPresented: $details) {
                     Text("Use the CoveDock menu bar icon to position the panel or change auto-hide.")
                         .frame(width: 220).padding()
@@ -133,9 +112,9 @@ package struct DockSurface: View {
             }
             .font(.body)
             .padding(.leading, mode == .unified ? 16 : 0)
-            .padding(.trailing, mode == .unified ? (vertical ? 16 : 6) : 0)
-            .padding(.vertical, mode == .unified ? 6 : 0)
-            .modifier(Chrome(enabled: mode == .unified))
+            .padding(.trailing, mode == .unified ? (vertical ? 16 : DockStyle.inset) : 0)
+            .padding(.vertical, mode == .unified ? DockStyle.inset : 0)
+            .modifier(DockRail(enabled: mode == .unified))
         }
         .padding(4)
     }
@@ -153,13 +132,14 @@ package struct DockSurface: View {
         return segment {
             VStack(spacing: 2) {
                 Text(content.title).font(.headline)
-                Text(summary).font(.caption)
+                Text(summary).font(.caption).monospacedDigit()
             }.lineLimit(1).truncationMode(.middle)
                 .frame(minWidth: appearance.size.height + 20, maxWidth: 168, minHeight: appearance.size.height).help(summary)
         }
+        .modifier(DockTile(enabled: mode == .unified))
         .contentShape(Rectangle())
         .overlay {
-            RoundedRectangle(cornerRadius: 18)
+            RoundedRectangle(cornerRadius: DockStyle.tileRadius)
                 .fill(Color.primary.opacity(active ? 0.12 : 0))
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: active)
                 .allowsHitTesting(false)
@@ -173,7 +153,7 @@ package struct DockSurface: View {
         }
         .overlay {
             if interaction.selected == id {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor, lineWidth: 2)
+                RoundedRectangle(cornerRadius: DockStyle.tileRadius).strokeBorder(Color.accentColor, lineWidth: DockStyle.focusWidth)
                     .allowsHitTesting(false)
             }
         }
