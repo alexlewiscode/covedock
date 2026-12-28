@@ -274,7 +274,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let state = playbackState
         let view = QuickPanel(visible: panel.isVisible, automatic: autoHide,
                               title: track?.track, artist: track?.artist,
-                              playback: state.action.map { $0 == .play ? "Play" : "Pause" }) { [weak self] command in
+                              playback: state.action.map { $0 == .play ? "Play" : "Pause" }) { [weak self, weak sender] command in
             guard let self else { return }
             self.quickPanel.performClose(nil)
             switch command {
@@ -284,6 +284,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             case .automatic: self.toggleAutoHide()
             case .settings: self.openSettings()
             case .more:
+                guard let sender else { return }
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
             case .media:
                 guard self.musicPlayer != nil, self.playbackState == state, let action = state.action else { return }
@@ -1194,6 +1195,6 @@ private struct QuickPanel: View {
                 .foregroundStyle(active ? Color.accentColor : .primary)
                 .background(active ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07),
                             in: RoundedRectangle(cornerRadius: 18))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
