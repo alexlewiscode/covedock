@@ -20,7 +20,12 @@ struct LoginSettings: View {
     @State private var busy = false
     @State private var browsing = false
 
-    @State var appearance: Appearance
+    let moveDock: (DockEdge) -> Void
+    let setMode: (SurfaceMode) -> Void
+    let setAutoHide: (Bool) -> Void
+    private var appearance: Binding<Appearance> {
+        Binding(get: { extensions.layout.appearance }, set: { preview($0) })
+    }
     let preview: (Appearance) -> Void
 
     @State private var selection: Destination = .category(.general)
@@ -263,32 +268,55 @@ struct LoginSettings: View {
     private var appearancePage: some View {
         settingsPage(title: "Appearance", subtitle: "Choose how widgets look in the dock") {
             settingsGroup("Widget Style", symbol: "paintbrush.pointed") {
-                Picker("Widget size", selection: $appearance.size) {
+                Picker("Widget size", selection: appearance.size) {
                     Text("Standard").tag(WidgetSize.standard)
                     Text("Large").tag(WidgetSize.large)
                     Text("Extra Large").tag(WidgetSize.extraLarge)
                 }
-                Picker("Spacing", selection: $appearance.spacing) {
+                Picker("Spacing", selection: appearance.spacing) {
                     ForEach(WidgetSpacing.allCases, id: \.self) { option in
                         Text("\(option.rawValue) pt").tag(option)
                     }
                 }
                 Divider()
-                Button("Reset Appearance") { appearance = Appearance() }
-                    .disabled(appearance == Appearance())
+                Button("Reset Appearance") { preview(Appearance()) }
+                    .disabled(extensions.layout.appearance == Appearance())
             }
         }
-        .onChange(of: appearance) { _, value in preview(value) }
+
     }
 
     private var dockPage: some View {
         settingsPage(title: "Dock", subtitle: "Your dock follows the current CoveDock placement") {
             settingsGroup("Dock Controls", symbol: "dock.rectangle") {
-                Label("Use the CoveDock menu bar icon to position the dock or change auto-hide.",
-                      systemImage: "info.circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Picker("Screen edge", selection: Binding(get: { extensions.layout.edge }, set: { moveDock($0) })) {
+                    ForEach(DockEdge.allCases, id: \.self) { edge in
+                        Text(edge.rawValue.capitalized).tag(edge)
+                    }
+                }.pickerStyle(.segmented)
+                Toggle("Auto-hide CoveDock", isOn: Binding(get: { extensions.layout.autoHide }, set: { setAutoHide($0) }))
+                    .toggleStyle(.switch)
+                HStack(spacing: 12) {
+                    ForEach(SurfaceMode.allCases, id: \.self) { mode in
+                        let selected = mode == extensions.layout.mode
+                        Button { setMode(mode) } label: {
+                            VStack {
+                                HStack(spacing: mode == .islands ? 9 : 3) {
+                                    ForEach(["clock", "sun.max", "battery.75percent"], id: \.self) { icon in
+                                        Image(systemName: icon).frame(width: 34, height: 30)
+                                            .background(.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                                    }
+                                }.padding(5)
+                                    .background(.primary.opacity(mode == .unified ? 0.12 : 0), in: Capsule())
+                                Text(mode.rawValue.capitalized)
+                            }.frame(maxWidth: .infinity).padding(10)
+                                .overlay(RoundedRectangle(cornerRadius: 14)
+                                    .stroke(selected ? Color.accentColor : .secondary.opacity(0.3), lineWidth: selected ? 2 : 1))
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(mode.rawValue.capitalized)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
             }
             settingsGroup("Widget Layout", symbol: "rectangle.3.group") {
                 Text("Choose Extensions to manage which widgets appear and their visibility.")
