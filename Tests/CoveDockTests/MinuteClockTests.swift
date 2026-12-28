@@ -12,3 +12,12 @@ import Testing
             MinuteClock.text(at: midnight.addingTimeInterval(19800), zone: utc))
     #expect(MinuteClock.text(at: midnight, zone: east) != MinuteClock.text(at: midnight, zone: utc))
 }
+
+@Test func clockDateUsesTheSameInstantAcrossMidnight() throws {
+    let utc = try #require(TimeZone(secondsFromGMT: 0))
+    let east = try #require(TimeZone(secondsFromGMT: 3600))
+    let before = Date(timeIntervalSince1970: 86399)
+    let after = MinuteClock.next(after: before)
+    #expect(MinuteClock.day(at: before, zone: utc) != MinuteClock.day(at: after, zone: utc))
+    #expect(MinuteClock.day(at: before, zone: east) == MinuteClock.day(at: after, zone: utc))
+}

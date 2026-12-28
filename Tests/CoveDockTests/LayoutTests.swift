@@ -105,3 +105,17 @@ import Testing
     #expect(restored.widgetIDs == ["app:example.second"])
     #expect(restored.enabledProviders == ["app:example.second"])
 }
+
+@Test func shortcutGroupsKeepSavedOrderAndDecorationBoundaries() throws {
+    let ids = (1...6).map { "app:\($0)" }
+    let slots = ids + ["Battery", "app:7"]
+    #expect(Layout.tileGroups(slots, grouped: false, decorations: [:]) == slots.map { [$0] })
+    #expect(Layout.tileGroups(slots, grouped: true, decorations: [:]) ==
+        [Array(ids.prefix(4)), Array(ids.suffix(2)), ["Battery"], ["app:7"]])
+    #expect(Layout.tileGroups(ids, grouped: true, decorations: [ids[2]: .separator]) ==
+        [Array(ids.prefix(2)), Array(ids.suffix(4))])
+    var layout = Layout(widgetIDs: slots)
+    layout.groupShortcuts = true
+    let restored = try JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(layout))
+    #expect(restored == layout)
+}

@@ -44,3 +44,9 @@ CoveDesign owns the native regular glass rail. Unified mode uses a single rail w
 | Spacing | Retain saved 8, 10 or 16 pt gaps in the live dock |
 
 Open [DockStudy.swift](Sources/CoveDesign/DockStudy.swift) for compact and expanded layouts against light, dark and varied backgrounds. The opaque and strong-border samples exercise the material branches without changing system preferences. Verify the system settings separately during accessibility review. The date, forecast, shortcuts, charge and media are fixtures. The adaptive layout and live card implementations follow in #94–#96.
+
+## Adaptive live tiles
+
+The rail measures the unscrolled stack before fitting the available screen edge. One scroll axis handles overflow. The clock uses 2.2 times the selected height for its width. Icons and battery rings use a square. Text snapshots retain their own intrinsic width up to 168 points. A shortcut grid keeps each pin’s original ID, focus frame and popover. Grouping changes presentation only, so an unavailable app retains its position.
+
+Use the graphical smoke check for 1, 5 and 15 pins in both surface modes on all four edges. It forces a small viewport, moves keyboard selection to the last pin and checks that its centre resolves to the same ID. The grouped preview uses local icons and a synthetic battery without starting a monitor.

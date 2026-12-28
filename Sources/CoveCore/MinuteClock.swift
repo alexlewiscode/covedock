@@ -11,3 +11,11 @@ package enum MinuteClock {
         return date.formatted(format)
     }
 }
+
+extension MinuteClock {
+    package static func day(at date: Date, zone: TimeZone = .autoupdatingCurrent) -> String {
+        var format = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
+        format.timeZone = zone
+        return date.formatted(format)
+    }
+}

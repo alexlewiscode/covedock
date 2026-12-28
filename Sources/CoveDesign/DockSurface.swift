@@ -13,8 +13,10 @@ package final class WidgetInteraction {
 
     func record(_ id: String, frame: CGRect) { frames[id] = frame }
 
+    package func bounds(for id: String) -> CGRect? { frames[id] }
+
     package func hit(_ point: CGPoint) -> String? {
-        frames.first { $0.value.insetBy(dx: -4, dy: -4).contains(point) }?.key
+        frames.first { $0.value.contains(point) }?.key
     }
 
     package func cancel() {
@@ -24,6 +26,7 @@ package final class WidgetInteraction {
 }
 
 package struct DockSurface: View {
+    private let grouped: Bool
     private let widgets: [String: WidgetContent]
     private let decorations: [String: Decoration]
     private let state: DockState
@@ -37,8 +40,9 @@ package struct DockSurface: View {
     private let onMove: (String, String) -> Void
     private let onDetails: (Bool) -> Void
 
-    package init(state: DockState, decorations: [String: Decoration] = [:], widgets: [String: WidgetContent] = [:], mode: SurfaceMode, vertical: Bool, appearance: Appearance,
+    package init(state: DockState, grouped: Bool = false, decorations: [String: Decoration] = [:], widgets: [String: WidgetContent] = [:], mode: SurfaceMode, vertical: Bool, appearance: Appearance,
                  interaction: WidgetInteraction, onMove: @escaping (String, String) -> Void, onDetails: @escaping (Bool) -> Void) {
+        self.grouped = grouped
         self.interaction = interaction
         self.onMove = onMove
         self.onDetails = onDetails
@@ -62,58 +66,63 @@ package struct DockSurface: View {
         let spacing = CGFloat(appearance.spacing.rawValue)
         let stack = vertical ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
         GlassEffectContainer(spacing: 4) {
-            stack {
-                segment {
-                    Label("CoveDock", systemImage: "dock.rectangle")
-                        .font(.headline).fixedSize()
-                }
-                if state.enabledIDs.isEmpty {
-                    segment {
-                        Text("Add items from the CoveDock menu")
-                            .foregroundStyle(contrast == .increased ? Color.primary : Color.secondary)
-                    }
-                } else {
-                    ForEach(state.enabledIDs, id: \.self) { id in
-                        if let decoration = decorations[id] {
-                            let length = appearance.size.height
-                            if decoration == .separator {
-                                Rectangle().fill(.secondary.opacity(0.55))
-                                    .frame(width: vertical ? length : 1, height: vertical ? 1 : length)
-                                    .accessibilityHidden(true)
-                            } else {
-                                Spacer(minLength: spacing)
-                                    .frame(idealWidth: vertical ? nil : length, maxWidth: vertical ? nil : length * 2,
-                                           idealHeight: vertical ? length : nil, maxHeight: vertical ? length * 2 : nil)
-                                    .accessibilityHidden(true)
+            ScrollViewReader { reader in
+                ScrollView(vertical ? .vertical : .horizontal) {
+                    stack {
+                        if state.enabledIDs.isEmpty {
+                            segment {
+                                Text("Add items from the CoveDock menu")
+                                    .foregroundStyle(contrast == .increased ? Color.primary : Color.secondary)
+                            }
+                        } else {
+                            ForEach(groups, id: \.self) { ids in
+                                let id = ids[0]
+                                if let decoration = decorations[id] {
+                                    let length = appearance.size.height
+                                    if decoration == .separator {
+                                        Rectangle().fill(.secondary.opacity(0.55))
+                                            .frame(width: vertical ? length : 1, height: vertical ? 1 : length)
+                                            .accessibilityHidden(true)
+                                    } else {
+                                        Spacer(minLength: spacing)
+                                            .frame(idealWidth: vertical ? nil : length, maxWidth: vertical ? nil : length * 2,
+                                                   idealHeight: vertical ? length : nil, maxHeight: vertical ? length * 2 : nil)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                                if ids.count == 1 { widget(id).id(id) } else { group(ids) }
                             }
                         }
-                        widget(id)
+                        Button {
+                            details.toggle()
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .font(.title3)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Panel information")
+                        .help("Panel information")
+                        .padding(mode == .islands ? 4 : 0)
+                        .modifier(DockRail(enabled: mode == .islands))
+                        .popover(isPresented: $details) {
+                            Text("Use the CoveDock menu bar icon to position the panel or change auto-hide.")
+                                .frame(width: 220).padding()
+                        }
+                        .onChange(of: details) { _, open in onDetails(open) }
+                        .onDisappear { onDetails(false) }
                     }
+                    .fixedSize()
+                    .font(.body)
                 }
-                Button {
-                    details.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.title3)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.automatic)
+                .onChange(of: interaction.selected) { _, id in
+                    if let id { reader.scrollTo(id, anchor: .center) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Panel information")
-                .help("Panel information")
-                .padding(mode == .islands ? 4 : 0)
-                .modifier(DockRail(enabled: mode == .islands))
-                .popover(isPresented: $details) {
-                    Text("Use the CoveDock menu bar icon to position the panel or change auto-hide.")
-                        .frame(width: 220).padding()
-                }
-                .onChange(of: details) { _, open in onDetails(open) }
-                .onDisappear { onDetails(false) }
             }
-            .font(.body)
-            .padding(.leading, mode == .unified ? 16 : 0)
-            .padding(.trailing, mode == .unified ? (vertical ? 16 : DockStyle.inset) : 0)
-            .padding(.vertical, mode == .unified ? DockStyle.inset : 0)
+            .padding(mode == .unified ? DockStyle.inset : 0)
             .modifier(DockRail(enabled: mode == .unified))
         }
         .padding(4)
@@ -125,18 +134,92 @@ package struct DockSurface: View {
         onMove(id, state.enabledIDs[index + offset])
     }
 
-    private func widget(_ id: String) -> some View {
-        let content = widgets[id] ?? WidgetContent(title: id)
-        let summary = content.value + (content.stale ? " · Stale" : "")
-        let active = interaction.hovered == id || interaction.source == id
+    private var height: CGFloat { appearance.size.height }
+    private var groups: [[String]] {
+        CoveCore.Layout.tileGroups(state.enabledIDs, grouped: grouped, decorations: decorations)
+    }
+
+    private func group(_ ids: [String]) -> some View {
+        let side = height / 2
         return segment {
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<2, id: \.self) { col in
+                            let i = row * 2 + col
+                            if ids.indices.contains(i) {
+                                widget(ids[i], small: true).id(ids[i])
+                            } else {
+                                Color.clear.frame(width: side, height: side)
+                            }
+                        }
+                    }
+                }
+            }
+            .modifier(DockTile(enabled: mode == .unified))
+        }
+    }
+
+    @ViewBuilder private func face(_ content: WidgetContent, small: Bool) -> some View {
+        let side = small ? height / 2 : height
+        switch content.face {
+        case .shortcut(let icon):
+            Group {
+                if let icon {
+                    Image(nsImage: icon).resizable().scaledToFit()
+                } else {
+                    Image(systemName: content.title == "Folder" ? "folder" : "questionmark.app")
+                        .resizable().scaledToFit().padding(3)
+                }
+            }
+            .padding(small ? 2 : 3)
+            .frame(width: side, height: side)
+        case .battery(let percent, let charging):
+            ZStack {
+                Circle().stroke(.secondary.opacity(0.25), lineWidth: 3)
+                Circle().trim(from: 0, to: CGFloat(percent) / 100)
+                    .stroke(percent <= 20 && !charging ? Color.orange : Color.green,
+                            style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                HStack(spacing: 0) {
+                    if charging { Image(systemName: "bolt.fill").font(.caption2) }
+                    Text(String(percent)).font(.headline).monospacedDigit()
+                }.lineLimit(1).minimumScaleFactor(0.7).padding(3)
+            }.padding(5).frame(width: side, height: side)
+        case .clock(let instant):
+            VStack(spacing: 0) {
+                Text(MinuteClock.text(at: instant)).font(.system(size: height * 0.41, weight: .semibold))
+                    .monospacedDigit()
+                Text(MinuteClock.day(at: instant)).font(.caption).foregroundStyle(.secondary)
+            }.lineLimit(1).minimumScaleFactor(0.7).frame(width: height * 2.2, height: height)
+        case .text:
             VStack(spacing: 2) {
                 Text(content.title).font(.headline)
-                Text(summary).font(.caption).monospacedDigit()
-            }.lineLimit(1).truncationMode(.middle)
-                .frame(minWidth: appearance.size.height + 20, maxWidth: 168, minHeight: appearance.size.height).help(summary)
+                Text(content.value + (content.stale ? " · Stale" : "")).font(.caption).monospacedDigit()
+            }.lineLimit(1).truncationMode(.middle).padding(.horizontal, 8)
+                .frame(minWidth: height * 1.5, maxWidth: 168, minHeight: height, maxHeight: height)
         }
-        .modifier(DockTile(enabled: mode == .unified))
+    }
+
+    @ViewBuilder private func card(_ content: WidgetContent, small: Bool) -> some View {
+        if small {
+            face(content, small: true)
+        } else {
+            segment { face(content, small: false) }
+                .modifier(DockTile(enabled: mode == .unified))
+        }
+    }
+
+    private func widget(_ id: String, small: Bool = false) -> some View {
+        let content = widgets[id] ?? WidgetContent(title: id)
+        let summary: String
+        if case .clock(let date) = content.face {
+            summary = MinuteClock.text(at: date) + ", " + MinuteClock.day(at: date)
+        } else {
+            summary = content.value + (content.stale ? " · Stale" : "")
+        }
+        let active = interaction.hovered == id || interaction.source == id
+        return card(content, small: small).help(content.title + " · " + summary)
         .contentShape(Rectangle())
         .overlay {
             RoundedRectangle(cornerRadius: DockStyle.tileRadius)
@@ -162,7 +245,10 @@ package struct DockSurface: View {
         .accessibilityValue("\(summary). Position \((state.enabledIDs.firstIndex(of: id) ?? 0) + 1) of \(state.enabledIDs.count)")
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(interaction.selected == id ? .isSelected : [])
-        .accessibilityAction { interaction.expanded = id }
+        .accessibilityAction {
+            if !content.perform("Open") { interaction.expanded = id }
+        }
+        .accessibilityAction(named: "Details") { interaction.expanded = id }
         .popover(isPresented: Binding(
             get: { interaction.expanded == id },
             set: { if !$0 && interaction.expanded == id { interaction.expanded = nil } }
