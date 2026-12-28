@@ -15,6 +15,7 @@ struct ExtensionBrowser: NSViewControllerRepresentable {
 
 @MainActor
 final class ClockDriver {
+    private enum DiscoveryError: Error { case duplicate, missing }
     private var minute: MinuteDriver?
     private var request: Task<Void, Never>?
     private let render: () -> Void
@@ -41,7 +42,11 @@ final class ClockDriver {
                 guard let self, !Task.isCancelled else { return }
                 self.minute = nil
                 self.instant = nil
-                self.value = "Unavailable"
+                switch error {
+                case DiscoveryError.duplicate: self.value = "Multiple Clocks"
+                case DiscoveryError.missing: self.value = "Check Settings"
+                default: self.value = "Unavailable"
+                }
             }
             self?.render()
         }
@@ -51,7 +56,8 @@ final class ClockDriver {
         let name = "dev.covedock.clock.extension"
         let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .widget)
         let matches = monitor.identities.filter { $0.bundleIdentifier == name }
-        guard matches.count == 1, let identity = matches.first else { throw SnapshotRequest.Failure.disabled }
+        guard let identity = matches.first else { throw DiscoveryError.missing }
+        guard matches.count == 1 else { throw DiscoveryError.duplicate }
         try Task.checkCancellation()
         let child = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity) { @Sendable in })
         defer { child.invalidate() }

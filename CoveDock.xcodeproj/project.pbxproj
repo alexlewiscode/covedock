@@ -5,16 +5,22 @@
 	};
 	objectVersion = 77;
 	objects = {
+		AC0000000000000000000105 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Debug.xcconfig;
+			sourceTree = SOURCE_ROOT;
+		};
 		000000000000000000000001 = {
 			isa = XCBuildConfiguration;
 			name = Debug;
+			baseConfigurationReference = AC0000000000000000000105;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				SDKROOT = macosx;
 				MACOSX_DEPLOYMENT_TARGET = "26.0";
 				SWIFT_VERSION = "6.0";
 				OTHER_SWIFT_FLAGS = "$(inherited) -package-name CoveDock";
-				CODE_SIGN_IDENTITY = "-";
 				CURRENT_PROJECT_VERSION = 1;
 				MARKETING_VERSION = "0.1";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2279,6 +2285,7 @@
 		000000000000000000000131 = {
 			isa = PBXGroup;
 			children = (
+				AC0000000000000000000105,
 				00000000000000000000000E,
 				000000000000000000000021,
 				00000000000000000000002F,

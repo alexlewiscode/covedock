@@ -3,12 +3,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 project=CoveDock.xcodeproj
 derived=$(mktemp -d "${TMPDIR:-/tmp}/CoveDockChecks.XXXXXX")
-trap 'rm -rf "$derived"' EXIT
 products="$derived/Build/Products/Debug"
+cleanup() {
+    # Xcode registers products even when a check never opens them.
+    local register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    for app in "$products/CoveClock.app" "$products/CoveDock.app"; do
+        if [[ -d "$app" ]]; then
+            "$register" -u "$app" || echo "Could not unregister $app" >&2
+        fi
+    done
+    rm -rf "$derived"
+}
+trap cleanup EXIT
 xcodebuild -project "$project" -list
 build() {
     xcodebuild -project "$project" -scheme "$1" -configuration Debug \
-        -destination 'platform=macOS' -derivedDataPath "$derived" "${@:2}"
+        -destination 'platform=macOS' -derivedDataPath "$derived" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= "${@:2}"
 }
 build Host clean test
 build Demo build
