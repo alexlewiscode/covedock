@@ -226,7 +226,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         }
     }
 
-    private let examples = ["Clock", "Weather", "Battery"]
+    private var examples: [String] { ["Clock", "Weather", "Battery"] + (demo ? ["Now Playing"] : []) }
     private var store: UserDefaults {
         demo ? UserDefaults(suiteName: "dev.covedock.demo")! : .standard
     }
@@ -310,6 +310,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             return entry
         }
         _ = add(panel.isVisible ? "Hide CoveDock" : "Show CoveDock", #selector(toggle))
+        _ = add("Edit Dock…", #selector(editDock))
         _ = add("Focus CoveDock (arrow keys)", #selector(focus))
         add("Auto-hide CoveDock", #selector(toggleAutoHide)).state = autoHide ? .on : .off
         menu.addItem(.separator())
@@ -492,7 +493,14 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
                 widgets["Battery"] = WidgetContent(title: "Battery", value: "57% · Charging",
                     face: .battery(percent: 57, charging: true))
             }
-            widgets["Weather"] = WidgetContent(title: "Weather", value: "18 °C", stale: true)
+            widgets["Weather"] = WidgetContent(title: "Weather", value: "18 °C", stale: true,
+                face: .weather(temperature: 18, days: [
+                    .init(day: "Thu", high: 20, symbol: "cloud.sun"),
+                    .init(day: "Fri", high: 17, symbol: "cloud.rain"),
+                    .init(day: "Sat", high: 22, symbol: "sun.max")
+                ]))
+            widgets["Now Playing"] = WidgetContent(title: "Now Playing", value: "Tidal · West Pier · Paused",
+                face: .playback(track: "Tidal", artist: "West Pier", progress: 0.4, artwork: nil))
         }
         for id in layout.pinnedApps ?? [] where panel.ids.contains("app:" + id) {
             widgets["app:" + id] = pinnedContent(id)
@@ -537,6 +545,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         displayFrame = screen.frame
         displayID = id
         panel.setFrame(edge.frame(in: screen.visibleFrame, size: contentSize), display: true)
+        pickerWindow?.setFrame(edge.pickerFrame(in: screen.visibleFrame, dock: panel.frame), display: true)
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) { spaceChanged() }
@@ -551,6 +560,62 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         switchAutoHide()
         layout.autoHide = autoHide
         layout.save(to: store)
+    }
+
+    private var pickerWindow: NSPanel?
+    private var dismissal: NSObjectProtocol?
+    private var choosing = false
+
+    @objc private func editDock() {
+        show()
+        if let pickerWindow { pickerWindow.makeKeyAndOrderFront(nil); return }
+        let providers = demo || testing ? examples : ["Battery"] + (supportsClock ? ["Clock"] : [])
+        let view = WidgetPicker(settings: extensions, providers: providers, choose: { [weak self] id in
+            guard let self else { return }
+            self.choosing = true
+            defer {
+                self.choosing = false
+                self.pickerWindow?.makeKeyAndOrderFront(nil)
+            }
+            switch id {
+            case "Pin Application": self.chooseApplication()
+            case "Choose Folder": self.selectFolder()
+            case "Battery": self.toggleBattery()
+            default: self.changeVisibility(id, .visible)
+            }
+        }, close: { [weak self] in self?.closePicker() })
+        let window = NSPanel(contentRect: .zero, styleMask: [.titled, .fullSizeContentView],
+                             backing: .buffered, defer: false)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.hidesOnDeactivate = false
+        let host = NSHostingView(rootView: view.background(.regularMaterial))
+        host.sizingOptions = []
+        window.contentView = host
+        pickerWindow = window
+        panel.addChildWindow(window, ordered: .above)
+        reposition()
+        dismissal = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
+            object: window, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, !self.choosing, let picker = self.pickerWindow,
+                      !picker.isKeyWindow, picker.attachedSheet == nil else { return }
+                self.closePicker()
+            }
+        }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        evaluate()
+    }
+
+    private func closePicker() {
+        if let dismissal { NotificationCenter.default.removeObserver(dismissal) }
+        dismissal = nil
+        guard let window = pickerWindow else { return }
+        pickerWindow = nil
+        panel.removeChildWindow(window)
+        window.orderOut(nil)
+        evaluate()
     }
 
     @objc private func openSettings() {
@@ -600,7 +665,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             if !panel.isVisible || panel.frame.contains(NSEvent.mouseLocation) { waitingForEntry = false }
             else { schedule(nil); return }
         }
-        schedule(PanelPolicy.transition(visible: panel.isVisible, held: detailsOpen || panel.isKeyWindow || panel.interaction.source != nil,
+        schedule(PanelPolicy.transition(visible: panel.isVisible, held: pickerWindow != nil || detailsOpen || panel.isKeyWindow || panel.interaction.source != nil,
             pointer: NSEvent.mouseLocation, panel: panel.frame, area: displayFrame, edge: edge))
     }
 
@@ -824,6 +889,22 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             panel.orderOut(nil)
         }
         print("PASS: grouped shortcut hit targets and Space details on both axes")
+        layout = Layout()
+        for side in DockEdge.allCases {
+            place(side)
+            editDock()
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let pickerWindow else { preconditionFailure("Missing picker") }
+            precondition(panel.isVisible && pickerWindow.isVisible)
+            precondition(!panel.frame.intersects(pickerWindow.frame))
+            precondition(panel.screen?.visibleFrame.contains(pickerWindow.frame) == true)
+            changeVisibility("Weather", .visible)
+            precondition(pickerWindow.isVisible && panel.ids == ["Weather"])
+            changeVisibility("Weather", .disabled)
+            closePicker()
+            precondition(power == nil && minuteDriver == nil && clock == nil)
+        }
+        print("PASS: inward picker and in-place changes on every edge")
         NSApp.terminate(nil)
     }
 }

@@ -2,6 +2,8 @@ import AppKit
 
 package enum TileFace {
     case text
+    case weather(temperature: Int, days: [ForecastColumn])
+    case playback(track: String, artist: String, progress: Double?, artwork: NSImage?)
     case clock(Date)
     case battery(percent: Int, charging: Bool)
     case shortcut(NSImage?)
@@ -29,5 +31,17 @@ package struct WidgetContent {
     @MainActor @discardableResult
     package func perform(_ action: String) -> Bool {
         actions.contains(action) && send(action)
+    }
+}
+
+package struct ForecastColumn {
+    package let day: String
+    package let high: Int
+    package let symbol: String
+
+    package init(day: String, high: Int, symbol: String) {
+        self.day = day
+        self.high = high
+        self.symbol = symbol
     }
 }
