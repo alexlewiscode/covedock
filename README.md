@@ -148,3 +148,7 @@ Choose **Edit Dock…** from the menu bar to search for app and folder shortcuts
 In demo mode, add Weather and Now Playing to preview the new cards. Try Large or Extra Large on a horizontal edge to see the three-day forecast. Demo cards only use samples. They never contact a weather service or control Music.
 
 In the regular host, enabling Weather fetches daily highs for London from Open-Meteo without requesting location. Cached results can appear when offline. Open the card for attribution and manual refresh. Now Playing reads an already running Music app after Automation approval. Open the card for the supported Play or Pause command and Refresh. Track, progress and artwork update on inspection or control, without a polling timer. Disable either widget in Settings to end its session.
+
+While **Edit Dock…** is open, use the minus badge to remove a tile from the layout. **Undo Remove from Dock** in the menu restores the last removed tile to its former position. Removing a placement keeps the widget installed and its configuration available. Disabling a widget in Settings stops it and preserves its slot. Uninstalling the provider app is a separate macOS action.
+
+Open **Settings…** for a searchable sidebar with General, Appearance, Dock and Extensions. Select a widget to manage its behaviour or visibility. Clock’s Settings action opens its own page.
