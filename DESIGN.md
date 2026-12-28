@@ -29,3 +29,18 @@ Review prototypes at common window sizes and appearance modes, with no extension
 ## Widget feedback
 
 Pointer feedback changes the fill of a fixed overlay over 120 ms. Edge reveal fades the panel in over 140 ms. Reduce Motion removes both interpolations. The 220 ms dwell and 500 ms dismissal delays remain independent of animation. Reordering uses one insertion indicator and commits only on a valid drop. Keyboard selection uses a separate accent outline.
+
+## Shared dock styles
+
+CoveDesign owns the native regular glass rail. Unified mode uses a single rail with inset tiles. Islands use a separate rail per group and omit the tile backing. Reduce Transparency or Increase Contrast replaces glass with a solid window background. Hover and focus overlays never receive pointer events.
+
+| Element | Value |
+| --- | --- |
+| Rail | 24 pt continuous corner radius, 6 pt vertical inset |
+| Tile | 18 pt radius, one physical pixel outline, 1 pt at increased contrast |
+| Keyboard focus | 2 pt system accent outline |
+| Typography | Headline for primary labels, caption for secondary text, monospaced digits for changing values |
+| Symbols | 16 pt standard, 13 pt in the compact preview grid |
+| Spacing | Retain saved 8, 10 or 16 pt gaps in the live dock |
+
+Open [DockStudy.swift](Sources/CoveDesign/DockStudy.swift) for compact and expanded layouts against light, dark and varied backgrounds. The opaque and strong-border samples exercise the material branches without changing system preferences. Verify the system settings separately during accessibility review. The date, forecast, shortcuts, charge and media are fixtures. The adaptive layout and live card implementations follow in #94–#96.

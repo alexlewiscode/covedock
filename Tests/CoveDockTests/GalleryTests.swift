@@ -3,8 +3,13 @@ import Foundation
 import Testing
 
 private func gallerySample() throws -> [String: Any] {
+    #if SWIFT_PACKAGE
     let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().appending(path: "Gallery/sample.json")
+    #else
+    final class FixtureBundle {}
+    let path = try #require(Bundle(for: FixtureBundle.self).url(forResource: "sample", withExtension: "json"))
+    #endif
     return try #require(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
 }
 
