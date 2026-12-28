@@ -83,7 +83,7 @@ The host stores a versioned layout in user defaults, including ordered provider 
 
 ## Try widget interactions
 
-After building, quit the normal host and run `open .build/CoveDock.app --args --demo-widgets`. The three sample widgets use a separate preferences suite and launch no providers. Quit and reopen without the flag to return to the normal layout.
+After building, quit the normal host and run `open .build/CoveDock.app --args --demo-widgets`. The sample widgets use a separate preferences suite and launch no providers. Quit and reopen without the flag to return to the normal layout.
 
 - Drag a label over another. The accent line marks the insertion side. Release over the destination to commit or outside the labels to cancel.
 - Choose **Focus CoveDock** from the menu bar. Use Tab or Shift-Tab to select a label and Option with an arrow key to move it earlier or later. Plain arrow keys still change the panel edge.
@@ -139,3 +139,12 @@ On a fresh layout, Skip starts empty. Add Battery and Choose Folder… are
 optional. Existing layouts bypass the welcome screen. From the menu bar,
 choose Layout → Before item → Separator or Spacer. None removes the decoration.
 Decorations follow their item when reordered and never register as providers.
+
+
+### Editing the dock
+
+Choose **Edit Dock…** from the menu bar to search for app and folder shortcuts or show a widget. The picker stays beside the dock as you add tiles. **Browse Extension Gallery…** opens the offline catalogue. Clock still requires system approval.
+
+In demo mode, add Weather and Now Playing to preview the new cards. Try Large or Extra Large on a horizontal edge to see the three-day forecast. Demo cards only use samples. They never contact a weather service or control Music.
+
+In the regular host, enabling Weather fetches daily highs for London from Open-Meteo without requesting location. Cached results can appear when offline. Open the card for attribution and manual refresh. Now Playing reads an already running Music app after Automation approval. Open the card for the supported Play or Pause command and Refresh. Track, progress and artwork update on inspection or control, without a polling timer. Disable either widget in Settings to end its session.

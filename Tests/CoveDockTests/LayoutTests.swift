@@ -119,3 +119,14 @@ import Testing
     let restored = try JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(layout))
     #expect(restored == layout)
 }
+
+@Test func pickerFitsBesideDock() {
+    for edge in DockEdge.allCases {
+        let visible = CGRect(x: -520, y: 30, width: 520, height: 420)
+        let dock = edge.frame(in: visible, size: CGSize(width: 120, height: 80))
+        let picker = edge.pickerFrame(in: visible, dock: dock)
+        #expect(visible.contains(picker))
+        #expect(!picker.intersects(dock))
+        #expect(!picker.isEmpty)
+    }
+}

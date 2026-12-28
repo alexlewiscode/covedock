@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [.executable(name: "CoveDock", targets: ["CoveDock"])],
     targets: [
-        .executableTarget(name: "CoveDock", dependencies: ["CoveCore", "CoveDesign", "CoveRuntime", "CoveDockKit"]),
+        .executableTarget(name: "CoveDock", dependencies: ["CoveCore", "CoveDesign", "CoveRuntime", "CoveDockKit", "CoveWeather", "CovePlayback"]),
         .target(name: "CoveCore"),
         .target(name: "CoveDesign", dependencies: ["CoveCore"]),
         .target(name: "CoveRuntime", dependencies: ["CoveCore", "CoveDockKit"]),

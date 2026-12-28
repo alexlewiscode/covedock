@@ -1,1 +1,4 @@
-<plist version="1.0"><dict><key>CoveClockEnabled</key><true/></dict></plist>
+<plist version="1.0"><dict>
+    <key>CoveClockEnabled</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>CoveDock reads Apple Music playback state when you enable Now Playing, so it can show the current state and offer supported controls.</string>
+</dict></plist>

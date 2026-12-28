@@ -192,6 +192,40 @@ package struct DockSurface: View {
                     .monospacedDigit()
                 Text(MinuteClock.day(at: instant)).font(.caption).foregroundStyle(.secondary)
             }.lineLimit(1).minimumScaleFactor(0.7).frame(width: height * 2.2, height: height)
+        case .weather(let temperature, let days):
+            HStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    Text("\(temperature)°").font(.system(size: height * 0.43, weight: .semibold))
+                    Text(content.stale ? "Cached" : "High").foregroundStyle(.secondary)
+                }
+                if !vertical && height > 44 && !days.isEmpty {
+                    ForEach(Array(days.prefix(3).enumerated()), id: \.offset) { _, forecast in
+                        VStack(spacing: 1) {
+                            Text(forecast.day).foregroundStyle(.secondary)
+                            Image(systemName: forecast.symbol)
+                            Text("\(forecast.high)°")
+                        }.frame(width: 32)
+                    }
+                }
+            }.font(.caption).lineLimit(1).padding(.horizontal, 12).frame(height: height)
+        case .playback(let track, let artist, let progress, let artwork):
+            HStack(spacing: 7) {
+                Group {
+                    if let artwork {
+                        Image(nsImage: artwork).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "music.note").font(.headline)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(.indigo.gradient)
+                    }
+                }.frame(width: height - 12, height: height - 12).clipShape(.rect(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track).fontWeight(.semibold)
+                    Text(artist).foregroundStyle(.secondary)
+                    if let progress, progress.isFinite, (0...1).contains(progress) {
+                        ProgressView(value: progress).controlSize(.mini).tint(.primary)
+                    }
+                }.frame(width: vertical || height == 44 ? 80 : 148, alignment: .leading)
+            }.font(.caption).lineLimit(1).padding(.horizontal, 7).frame(height: height)
         case .text:
             VStack(spacing: 2) {
                 Text(content.title).font(.headline)
