@@ -279,13 +279,13 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         NSApp.setActivationPolicy(.accessory)
         panel.isReleasedWhenClosed = false
         panel.acceptsMouseMovedEvents = true
-        panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.isFloatingPanel = false
+        panel.level = restingLevel
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .ignoresCycle]
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         panel.dragChanged = { [weak self] in self?.evaluate() }
@@ -317,7 +317,8 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         status.menu = menu
         item = status
         if !demo && Layout.needsWelcome(in: store) { welcome() }
-        if layout.autoHide || CommandLine.arguments.contains("--auto-hide") { switchAutoHide() }
+        autoHide = layout.autoHide || CommandLine.arguments.contains("--auto-hide")
+        observePointer()
         show()
     }
 
@@ -706,7 +707,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private var choosing = false
 
     @objc private func editDock() {
-        show()
+        raiseRail()
         if let pickerWindow { pickerWindow.makeKeyAndOrderFront(nil); return }
         let providers = demo || testing ? examples : ["Battery"] + (supportsClock ? ["Clock"] : []) + liveProviders
         let view = WidgetPicker(settings: extensions, providers: providers, choose: { [weak self] id in
@@ -725,6 +726,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         }, close: { [weak self] in self?.closePicker() })
         let window = NSPanel(contentRect: .zero, styleMask: [.titled, .fullSizeContentView],
                              backing: .buffered, defer: false)
+        window.collectionBehavior = [.fullScreenNone, .ignoresCycle]
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.hidesOnDeactivate = false
@@ -790,30 +792,31 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     private func switchAutoHide() {
         waitingForEntry = false
         autoHide.toggle()
-        if autoHide {
-            if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
-                self?.evaluate()
-                return event
-            }) { monitors.append(local) }
-            if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
-                self?.evaluate()
-            }) { monitors.append(global) }
-            evaluate()
-        } else {
-            monitors.forEach { NSEvent.removeMonitor($0) }
-            monitors.removeAll()
-            schedule(nil)
-            show()
-        }
+        schedule(nil)
+        if autoHide { evaluate() } else { panel.level = restingLevel; show() }
+    }
+
+    // Let WindowServer occlude just the overlapping part of the rail.
+    private let restingLevel = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
+
+    private func observePointer() {
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
+            self?.evaluate()
+            return event
+        }) { monitors.append(local) }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
+            self?.evaluate()
+        }) { monitors.append(global) }
     }
 
     private func evaluate() {
-        guard autoHide, let displayFrame else { schedule(nil); return }
+        guard let displayFrame, panel.isOnActiveSpace || !panel.isVisible,
+              autoHide || panel.isVisible else { schedule(nil); return }
         if waitingForEntry {
             if !panel.isVisible || panel.frame.contains(NSEvent.mouseLocation) { waitingForEntry = false }
             else { schedule(nil); return }
         }
-        schedule(PanelPolicy.transition(visible: panel.isVisible, held: pickerWindow != nil || detailsOpen || panel.isKeyWindow || panel.interaction.source != nil,
+        schedule(PanelPolicy.transition(visible: panel.isVisible && (autoHide || panel.level == .floating), held: pickerWindow != nil || detailsOpen || panel.isKeyWindow || panel.interaction.source != nil,
             pointer: NSEvent.mouseLocation, panel: panel.frame, area: displayFrame, edge: edge))
     }
 
@@ -827,8 +830,19 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             do { try await Task.sleep(for: action.delay) } catch { return }
             guard let self, self.pending == action else { return }
             self.pending = nil
-            if action == .reveal { self.show(animated: true) } else { self.panel.orderOut(nil) }
+            if action == .reveal {
+                self.raiseRail(animated: true)
+            } else if self.autoHide {
+                self.panel.orderOut(nil)
+            } else {
+                self.panel.level = self.restingLevel
+            }
         }
+    }
+
+    private func raiseRail(animated: Bool = false) {
+        panel.level = .floating
+        show(animated: animated)
     }
 
     private func show(animated: Bool = false) {
@@ -848,11 +862,11 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
     @objc private func toggle() {
         schedule(nil)
         waitingForEntry = autoHide && !panel.isVisible
-        if panel.isVisible { panel.orderOut(nil) } else { show() }
+        if panel.isVisible { panel.orderOut(nil) } else { raiseRail() }
     }
 
     @objc private func focus() {
-        show()
+        raiseRail()
         panel.makeKey()
         evaluate()
     }
@@ -867,6 +881,15 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let workspace = NSWorkspace.shared
         let before = workspace.frontmostApplication?.processIdentifier
         precondition(before != nil && state.enabledIDs.isEmpty)
+        precondition(panel.level == restingLevel)
+        precondition(panel.collectionBehavior.contains(.fullScreenNone))
+        precondition(!panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        raiseRail()
+        precondition(panel.level == .floating)
+        schedule(.dismiss)
+        try? await Task.sleep(for: .milliseconds(650))
+        precondition(panel.isVisible && panel.level == restingLevel)
+        print("PASS: raised rail returns behind ordinary windows")
         for cycle in 0..<3 {
             layout.mode = cycle == 1 ? .islands : .unified
             for option in DockEdge.allCases {
@@ -1053,6 +1076,7 @@ private final class DockController: NSObject, NSApplicationDelegate, NSMenuDeleg
             editDock()
             try? await Task.sleep(for: .milliseconds(150))
             guard let pickerWindow else { preconditionFailure("Missing picker") }
+            precondition(pickerWindow.collectionBehavior.contains(.fullScreenNone))
             precondition(panel.isVisible && pickerWindow.isVisible)
             precondition(!panel.frame.intersects(pickerWindow.frame))
             precondition(panel.screen?.visibleFrame.contains(pickerWindow.frame) == true)
